@@ -545,7 +545,7 @@ export function createSeedData(): AppData {
       established: 'EST. 2022',
       basecamp: 'Warti · Tiap Pulang Sekolah',
       instagram: '@penjajaha1',
-      logoUrl: '/logo-penjajaha1.jpg',
+      logoUrl: '/logo-penjajaha1.png',
       coverImageUrl: '/hero-collage.jpg',
       coverCaption: 'Arsip Kebersamaan · MAN 2 Kota Bekasi & Tongkrongan Warti',
     },

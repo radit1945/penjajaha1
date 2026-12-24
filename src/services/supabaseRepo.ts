@@ -247,7 +247,10 @@ export async function fetchCloudData(): Promise<CloudLoadResult> {
         established: circleRow.established ?? fallback.circle.established,
         basecamp: circleRow.basecamp ?? fallback.circle.basecamp,
         instagram: circleRow.instagram ?? fallback.circle.instagram,
-        logoUrl: circleRow.logo_url ?? fallback.circle.logoUrl,
+        logoUrl:
+          !circleRow.logo_url || circleRow.logo_url === '/logo-penjajaha1.jpg'
+            ? '/logo-penjajaha1.png'
+            : circleRow.logo_url,
         coverImageUrl: circleRow.cover_image_url ?? fallback.circle.coverImageUrl,
         coverCaption: circleRow.cover_caption ?? fallback.circle.coverCaption,
       }

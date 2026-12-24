@@ -145,11 +145,16 @@ export const localStorageRepository: DataRepository = {
         window.localStorage.setItem(CATS_MIGRATION_KEY, '1');
       }
 
+      const mergedCircle = {
+        ...fallback.circle,
+        ...parsed.circle,
+      };
+      if (mergedCircle.logoUrl === '/logo-penjajaha1.jpg') {
+        mergedCircle.logoUrl = '/logo-penjajaha1.png';
+      }
+
       return {
-        circle: {
-          ...fallback.circle,
-          ...parsed.circle,
-        },
+        circle: mergedCircle,
         gallery: Array.isArray(parsed.gallery) ? parsed.gallery : fallback.gallery,
         members: parsed.members,
         categories,

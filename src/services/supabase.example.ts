@@ -21,7 +21,7 @@
  *      established text default 'EST. 2022',
  *      basecamp text default 'Warti · Tiap Pulang Sekolah',
  *      instagram text default '@penjajaha1',
- *      logo_url text default '/logo-penjajaha1.jpg',
+ *      logo_url text default '/logo-penjajaha1.png',
  *      cover_image_url text default '/hero-collage.jpg',
  *      cover_caption text default ''
  *    );

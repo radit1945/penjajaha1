@@ -37,7 +37,7 @@ export function Header({
               <img
                 src={logoUrl}
                 alt={`Logo ${circleName}`}
-                className="h-9 w-9 shrink-0 object-contain mix-blend-multiply transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10"
+                className="h-9 w-9 shrink-0 object-contain transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10"
               />
             )}
             <span className="font-display text-sm font-bold tracking-tight text-[#181816] sm:text-[15px]">

@@ -45,17 +45,19 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { categories, setActiveCategoryId } = store;
+
   useEffect(() => {
     const onPopState = () => {
       const parsed = parseRouteFromLocation();
       setRoute(parsed.route);
-      if (parsed.catParam && store.categories.some((c) => c.id === parsed.catParam)) {
-        store.setActiveCategoryId(parsed.catParam);
+      if (parsed.catParam && categories.some((c) => c.id === parsed.catParam)) {
+        setActiveCategoryId(parsed.catParam);
       }
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [store]);
+  }, [categories, setActiveCategoryId]);
 
   useEffect(() => {
     const base = store.circle.name || 'penjajaha1';
@@ -227,7 +229,7 @@ export default function App() {
               <img
                 src={store.circle.logoUrl}
                 alt={store.circle.name}
-                className="h-7 w-7 object-contain mix-blend-multiply"
+                className="h-7 w-7 object-contain"
               />
             )}
             <span className="font-display font-bold text-[#181816]">{store.circle.name}</span>
@@ -250,13 +252,6 @@ export default function App() {
             <span className="font-mono-label text-[11px]">
               {store.members.length} Warga · {store.gallery.length} Slide
             </span>
-            <button
-              type="button"
-              onClick={() => navigate('admin')}
-              className="font-mono-label text-[11px] underline decoration-[#C8C8C0] underline-offset-4 transition hover:text-[#181816] hover:decoration-[#181816]"
-            >
-              Admin
-            </button>
           </div>
         </div>
       </footer>

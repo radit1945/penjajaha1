@@ -247,7 +247,7 @@ export function AdminPage({
                 <img
                   src={circle.logoUrl}
                   alt={circle.name}
-                  className="h-9 w-9 object-contain mix-blend-multiply"
+                  className="h-9 w-9 object-contain"
                 />
               )}
               <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#777770] uppercase">
@@ -349,7 +349,7 @@ export function AdminPage({
               <img
                 src={circle.logoUrl}
                 alt={circle.name}
-                className="h-9 w-9 shrink-0 object-contain mix-blend-multiply"
+                className="h-9 w-9 shrink-0 object-contain"
               />
             )}
             <span className="font-display text-sm font-bold tracking-tight text-[#181816] sm:text-base">
@@ -1914,6 +1914,7 @@ function AdminProfileTab({
   const [coverImageUrl, setCoverImageUrl] = useState(circle.coverImageUrl);
   const [coverCaption, setCoverCaption] = useState(circle.coverCaption);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [coverError, setCoverError] = useState('');
 
   const [newEmail, setNewEmail] = useState(adminEmail);
   const [newPass, setNewPass] = useState(isSupabaseConfigured ? '' : adminPassword);
@@ -1934,16 +1935,21 @@ function AdminProfileTab({
 
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !file.type.startsWith('image/')) return;
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setCoverError('Pilih file gambar (JPG, PNG, WebP).');
+      return;
+    }
     try {
       setUploadingCover(true);
+      setCoverError('');
       const url = await onUploadMedia(file, 'cover', {
         maxWidth: 1280,
         aspect: 'wide',
       });
       setCoverImageUrl(url);
-    } catch {
-      // ignore
+    } catch (err) {
+      setCoverError(err instanceof Error ? err.message : 'Gagal upload foto utama.');
     } finally {
       setUploadingCover(false);
     }
@@ -2150,6 +2156,9 @@ function AdminProfileTab({
                   placeholder="Caption kecil di bawah foto utama..."
                   className="w-full rounded-xl border border-[#DFDFD8] bg-white px-3 py-1.5 text-xs text-[#181816] focus:border-[#181816] focus:outline-none"
                 />
+                {coverError && (
+                  <p className="text-xs font-medium text-[#B43C32]">{coverError}</p>
+                )}
               </div>
             </div>
           </div>

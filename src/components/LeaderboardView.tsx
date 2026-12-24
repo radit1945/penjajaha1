@@ -60,6 +60,11 @@ export function LeaderboardView({
 }: LeaderboardViewProps) {
   const [showAllArchives, setShowAllArchives] = useState(false);
 
+  const catArchivesCount = useMemo(
+    () => archives.filter((a) => a.categoryId === activeCategoryId).length,
+    [archives, activeCategoryId]
+  );
+
   const visibleArchives = useMemo(() => {
     if (showAllArchives) return archives;
     const forCat = archives.filter((a) => a.categoryId === activeCategoryId);
@@ -338,7 +343,7 @@ export function LeaderboardView({
                 Arsip Periode Sebelumnya
               </h2>
             </div>
-            {archives.length > visibleArchives.length && (
+            {catArchivesCount > 0 && catArchivesCount < archives.length && (
               <button
                 type="button"
                 onClick={() => setShowAllArchives((v) => !v)}
