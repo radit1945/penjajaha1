@@ -210,6 +210,7 @@ export default function App() {
               transition={{ duration: 0.2 }}
             >
               <LeaderboardView
+                circle={store.circle}
                 categories={store.categories}
                 activeCategoryId={store.activeCategoryId}
                 activeCategory={store.activeCategory}

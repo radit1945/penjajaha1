@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowDown, ArrowUp, Crown, History, Instagram, Minus } from 'lucide-react';
-import type { ArchiveEdition, Category, RankedMember } from '../types';
+import type { ArchiveEdition, Category, CircleProfile, RankedMember } from '../types';
 import { formatInstagramHandle, getInstagramUrl } from '../utils/social';
 import { MemberAvatar } from './MemberAvatar';
+import { StoryShareModal } from './StoryShareModal';
 
 interface LeaderboardViewProps {
+  circle: CircleProfile;
   categories: Category[];
   activeCategoryId: string;
   activeCategory: Category | null;
@@ -51,6 +53,7 @@ function MovementPill({ delta, dark = false }: { delta: number; dark?: boolean }
 }
 
 export function LeaderboardView({
+  circle,
   categories,
   activeCategoryId,
   activeCategory,
@@ -59,6 +62,9 @@ export function LeaderboardView({
   onSelectCategory,
 }: LeaderboardViewProps) {
   const [showAllArchives, setShowAllArchives] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const topThree = useMemo(() => rankedMembers.slice(0, 3), [rankedMembers]);
 
   const catArchivesCount = useMemo(
     () => archives.filter((a) => a.categoryId === activeCategoryId).length,
@@ -124,7 +130,7 @@ export function LeaderboardView({
 
       {/* Active Category Title Banner right above the rankings */}
       {activeCategory && (
-        <div className="mb-5 flex flex-col justify-between gap-2 rounded-2xl border border-[#E4E4DE] bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-4">
+        <div className="mb-5 flex flex-col justify-between gap-3 rounded-2xl border border-[#E4E4DE] bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-4">
           <div className="min-w-0">
             <span className="font-mono-label text-[10px] font-medium tracking-widest text-[#84847E] uppercase">
               Kategori Aktif
@@ -138,9 +144,21 @@ export function LeaderboardView({
               </p>
             )}
           </div>
-          <span className="font-mono-label shrink-0 self-start rounded-full bg-[#F4F4F0] px-3 py-1 text-[11px] font-medium text-[#5C5C57] sm:self-center">
-            {rankedMembers.length} Warga
-          </span>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:shrink-0 sm:self-center">
+            <span className="font-mono-label rounded-full bg-[#F4F4F0] px-3 py-1.5 text-[11px] font-medium text-[#5C5C57]">
+              {rankedMembers.length} Warga
+            </span>
+            {topThree.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShareOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#181816] px-3.5 py-1.5 text-xs font-semibold text-[#F6F6F2] transition hover:bg-[#2E2E29] active:scale-[0.98]"
+              >
+                <Instagram className="h-3.5 w-3.5 text-[#E3C068]" />
+                <span>Share IG Story</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -446,6 +464,16 @@ export function LeaderboardView({
       <p className="mt-8 text-center text-xs text-[#85857E]">
         Peringkat dan skor resmi diperbarui berkala oleh admin berdasarkan hasil vote Instagram &amp; data circle.
       </p>
+
+      {activeCategory && (
+        <StoryShareModal
+          isOpen={shareOpen}
+          onClose={() => setShareOpen(false)}
+          category={activeCategory}
+          topThree={topThree}
+          circle={circle}
+        />
+      )}
     </div>
   );
 }
