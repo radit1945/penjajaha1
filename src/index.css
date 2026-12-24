@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #f4f4f0;
+    color: #181816;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-label {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Subtle paper grain feel without distracting noise */
+.surface-paper {
+  background-color: #f4f4f0;
+}
+
+/* Clean editorial hairline divider */
+.hairline {
+  border-color: #e4e4de;
+}
+
+/* Hide scrollbars cleanly for horizontal pill tabs */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle Awwwards-like bottom dock shadow */
+.dock-shadow {
+  box-shadow:
+    0 12px 32px -8px rgba(24, 24, 22, 0.24),
+    0 2px 6px rgba(24, 24, 22, 0.08);
+}
