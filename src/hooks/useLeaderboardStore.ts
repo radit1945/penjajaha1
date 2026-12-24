@@ -9,7 +9,26 @@ import type {
   Member,
   RankedMember,
 } from '../types';
+import { createSeedData } from '../data/seed';
 import { repository, sanitizeImageUrl } from '../services/storage';
+import { isSupabaseConfigured } from '../services/supabaseClient';
+import {
+  deleteArchiveCloud,
+  deleteCategoryCloud,
+  deleteGallerySlideCloud,
+  deleteMemberCloud,
+  fetchCloudData,
+  insertArchiveCloud,
+  reorderGallerySlidesCloud,
+  replaceAllCloudData,
+  updateCloudAdminPassword,
+  uploadCloudImage,
+  upsertCategoryCloud,
+  upsertCategoryScoresCloud,
+  upsertCircleCloud,
+  upsertGallerySlideCloud,
+  upsertMemberCloud,
+} from '../services/supabaseRepo';
 
 function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -54,8 +73,16 @@ export function useLeaderboardStore() {
     () => data.categories[0]?.id ?? ''
   );
   const [storageBytes, setStorageBytes] = useState<number>(() => repository.getStorageBytes());
+  const [cloudReady, setCloudReady] = useState<boolean>(!isSupabaseConfigured);
+  const [cloudNeedsSeed, setCloudNeedsSeed] = useState<boolean>(false);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const dataRef = useRef<AppData>(data);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
 
   const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'neutral') => {
     if (toastTimerRef.current) {
@@ -64,14 +91,52 @@ export function useLeaderboardStore() {
     setToast({ id: uid('toast'), text, tone });
     toastTimerRef.current = window.setTimeout(() => {
       setToast(null);
-    }, 3200);
+    }, 3400);
   }, []);
 
+  /** Load live cloud data from Supabase on startup */
+  const refreshFromCloud = useCallback(
+    async (silent = true) => {
+      if (!isSupabaseConfigured) return;
+      setIsSyncing(true);
+      try {
+        const res = await fetchCloudData();
+        setCloudNeedsSeed(res.isEmptyDatabase);
+        if (!res.isEmptyDatabase) {
+          setData(res.data);
+          repository.save(res.data);
+        }
+        if (!silent) {
+          showToast('Data terbaru berhasil disinkronkan dari cloud', 'success');
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal terhubung ke Supabase';
+        console.error('Supabase fetch error:', msg);
+        if (!silent) {
+          showToast(`Gagal sinkron cloud: ${msg}`, 'danger');
+        }
+      } finally {
+        setCloudReady(true);
+        setIsSyncing(false);
+      }
+    },
+    [showToast]
+  );
+
   useEffect(() => {
-    const res = repository.save(data);
-    setStorageBytes(res.bytesUsed);
-    if (!res.ok && res.error) {
-      showToast(res.error, 'danger');
+    void refreshFromCloud(true);
+  }, [refreshFromCloud]);
+
+  // Persist local warm cache when in local mode (or mirror cloud data)
+  useEffect(() => {
+    if (!isSupabaseConfigured) {
+      const res = repository.save(data);
+      setStorageBytes(res.bytesUsed);
+      if (!res.ok && res.error) {
+        showToast(res.error, 'danger');
+      }
+    } else {
+      setStorageBytes(repository.getStorageBytes());
     }
   }, [data, showToast]);
 
@@ -80,6 +145,66 @@ export function useLeaderboardStore() {
       setActiveCategoryId(data.categories[0]?.id ?? '');
     }
   }, [data.categories, activeCategoryId]);
+
+  /** Called right after Admin logs in: seeds empty Supabase DB automatically */
+  const ensureCloudSeeded = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    try {
+      const check = await fetchCloudData();
+      if (check.isEmptyDatabase) {
+        setIsSyncing(true);
+        const seed = createSeedData();
+        await replaceAllCloudData(seed);
+        setData(seed);
+        setCloudNeedsSeed(false);
+        showToast('Database cloud kosong — 10 warga & 6 kategori otomatis diisi!', 'success');
+      } else {
+        setData(check.data);
+        setCloudNeedsSeed(false);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal seed database cloud';
+      showToast(`Gagal sinkronisasi awal: ${msg}`, 'danger');
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [showToast]);
+
+  const runCloudWrite = useCallback(
+    async (task: () => Promise<void>, successMessage?: string) => {
+      if (!isSupabaseConfigured) {
+        if (successMessage) showToast(successMessage, 'success');
+        return;
+      }
+      setIsSyncing(true);
+      try {
+        await task();
+        if (successMessage) showToast(successMessage, 'success');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal menyimpan ke cloud';
+        showToast(`Gagal simpan ke Supabase: ${msg}`, 'danger');
+        await refreshFromCloud(true);
+      } finally {
+        setIsSyncing(false);
+      }
+    },
+    [refreshFromCloud, showToast]
+  );
+
+  /** Upload photo to Supabase Storage bucket `media` (or local WebP fallback) */
+  const uploadMedia = useCallback(
+    async (
+      file: File,
+      folder: 'avatars' | 'gallery' | 'cover',
+      options?: { maxWidth?: number; aspect?: 'square' | 'portrait' | 'wide' }
+    ): Promise<string> => {
+      if (isSupabaseConfigured) {
+        return uploadCloudImage(file, folder, options);
+      }
+      return repository.uploadImage(file, options);
+    },
+    []
+  );
 
   const activeCategory = useMemo(
     () => data.categories.find((c) => c.id === activeCategoryId) ?? null,
@@ -114,77 +239,83 @@ export function useLeaderboardStore() {
 
   const saveCategoryScores = useCallback(
     (categoryId: string, nextScores: Record<string, number>, updateNote?: string) => {
-      setData((prev) => {
-        const currentRanked = computeRankedList(
-          prev.members,
-          prev.scores[categoryId] ?? {}
-        );
-        const snapshotRanks: Record<string, number> = {};
-        for (const m of currentRanked) {
-          snapshotRanks[m.id] = m.rank;
-        }
+      const current = dataRef.current;
+      const currentRanked = computeRankedList(
+        current.members,
+        current.scores[categoryId] ?? {}
+      );
+      const snapshotRanks: Record<string, number> = {};
+      for (const m of currentRanked) {
+        snapshotRanks[m.id] = m.rank;
+      }
 
-        const sanitized: Record<string, number> = {};
-        for (const m of prev.members) {
-          const val = Number(nextScores[m.id] ?? 0);
-          sanitized[m.id] = Number.isFinite(val) ? Math.max(0, Math.round(val)) : 0;
-        }
+      const sanitized: Record<string, number> = {};
+      for (const m of current.members) {
+        const val = Number(nextScores[m.id] ?? 0);
+        sanitized[m.id] = Number.isFinite(val) ? Math.max(0, Math.round(val)) : 0;
+      }
 
-        return {
-          ...prev,
-          categories:
-            typeof updateNote === 'string'
-              ? prev.categories.map((c) =>
-                  c.id === categoryId ? { ...c, updateNote: updateNote.trim() } : c
-                )
-              : prev.categories,
-          scores: {
-            ...prev.scores,
-            [categoryId]: sanitized,
-          },
-          previousRanks: {
-            ...prev.previousRanks,
-            [categoryId]: snapshotRanks,
-          },
-          lastUpdated: new Date().toISOString(),
-        };
-      });
-      showToast('Peringkat & skor resmi berhasil diperbarui', 'success');
+      setData((prev) => ({
+        ...prev,
+        categories:
+          typeof updateNote === 'string'
+            ? prev.categories.map((c) =>
+                c.id === categoryId ? { ...c, updateNote: updateNote.trim() } : c
+              )
+            : prev.categories,
+        scores: {
+          ...prev.scores,
+          [categoryId]: sanitized,
+        },
+        previousRanks: {
+          ...prev.previousRanks,
+          [categoryId]: snapshotRanks,
+        },
+        lastUpdated: new Date().toISOString(),
+      }));
+
+      void runCloudWrite(
+        () => upsertCategoryScoresCloud(categoryId, sanitized, snapshotRanks, updateNote),
+        'Peringkat & skor resmi tersimpan ke cloud'
+      );
     },
-    [showToast]
+    [runCloudWrite]
   );
 
-  /** Admin: Snapshot current category ranking into Periode Archive */
   const archiveCategorySnapshot = useCallback(
     (categoryId: string, customLabel?: string) => {
-      setData((prev) => {
-        const cat = prev.categories.find((c) => c.id === categoryId);
-        if (!cat) return prev;
-        const ranked = computeRankedList(prev.members, prev.scores[categoryId] ?? {});
-        const edition: ArchiveEdition = {
-          id: uid('arc'),
-          categoryId: cat.id,
-          categoryName: cat.name,
-          label: customLabel?.trim() || cat.updateNote || 'Arsip Periode',
-          savedAt: new Date().toISOString(),
-          topEntries: ranked.slice(0, 3).map((r) => ({
-            memberId: r.id,
-            name: r.name,
-            nickname: r.nickname,
-            avatarUrl: r.avatarUrl,
-            score: r.score,
-            rank: r.rank,
-          })),
-        };
-        return {
-          ...prev,
-          archives: [edition, ...prev.archives],
-          lastUpdated: new Date().toISOString(),
-        };
-      });
-      showToast('Periode berhasil disimpan ke Arsip Klasemen', 'success');
+      const current = dataRef.current;
+      const cat = current.categories.find((c) => c.id === categoryId);
+      if (!cat) return;
+      const ranked = computeRankedList(current.members, current.scores[categoryId] ?? {});
+      const edition: ArchiveEdition = {
+        id: uid('arc'),
+        categoryId: cat.id,
+        categoryName: cat.name,
+        label: customLabel?.trim() || cat.updateNote || 'Arsip Periode',
+        savedAt: new Date().toISOString(),
+        topEntries: ranked.slice(0, 3).map((r) => ({
+          memberId: r.id,
+          name: r.name,
+          nickname: r.nickname,
+          avatarUrl: r.avatarUrl,
+          score: r.score,
+          rank: r.rank,
+        })),
+      };
+
+      setData((prev) => ({
+        ...prev,
+        archives: [edition, ...prev.archives],
+        lastUpdated: new Date().toISOString(),
+      }));
+
+      void runCloudWrite(
+        () => insertArchiveCloud(edition),
+        'Periode disimpan ke Arsip Klasemen'
+      );
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const deleteArchiveEdition = useCallback(
@@ -194,12 +325,11 @@ export function useLeaderboardStore() {
         archives: prev.archives.filter((a) => a.id !== archiveId),
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Arsip periode dihapus', 'danger');
+      void runCloudWrite(() => deleteArchiveCloud(archiveId), 'Arsip periode dihapus');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
-  /** Admin: Gallery Slide CRUD */
   const addGallerySlide = useCallback(
     (payload: Omit<GallerySlide, 'id' | 'createdAt'>) => {
       const slide: GallerySlide = {
@@ -208,37 +338,44 @@ export function useLeaderboardStore() {
         id: uid('slide'),
         createdAt: new Date().toISOString(),
       };
+      const sortOrder = dataRef.current.gallery.length;
       setData((prev) => ({
         ...prev,
         gallery: [...prev.gallery, slide],
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Slide foto kebersamaan ditambahkan', 'success');
+      void runCloudWrite(
+        () => upsertGallerySlideCloud(slide, sortOrder),
+        'Slide foto kebersamaan ditambahkan'
+      );
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const updateGallerySlide = useCallback(
     (id: string, payload: Partial<Omit<GallerySlide, 'id' | 'createdAt'>>) => {
+      const idx = dataRef.current.gallery.findIndex((s) => s.id === id);
+      if (idx === -1) return;
+      const existing = dataRef.current.gallery[idx];
+      const updated: GallerySlide = {
+        ...existing,
+        ...payload,
+        imageUrl:
+          payload.imageUrl !== undefined
+            ? sanitizeImageUrl(payload.imageUrl) || existing.imageUrl
+            : existing.imageUrl,
+      };
       setData((prev) => ({
         ...prev,
-        gallery: prev.gallery.map((s) =>
-          s.id === id
-            ? {
-                ...s,
-                ...payload,
-                imageUrl:
-                  payload.imageUrl !== undefined
-                    ? sanitizeImageUrl(payload.imageUrl) || s.imageUrl
-                    : s.imageUrl,
-              }
-            : s
-        ),
+        gallery: prev.gallery.map((s) => (s.id === id ? updated : s)),
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Slide galeri diperbarui', 'success');
+      void runCloudWrite(
+        () => upsertGallerySlideCloud(updated, idx),
+        'Slide galeri diperbarui'
+      );
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const deleteGallerySlide = useCallback(
@@ -248,48 +385,61 @@ export function useLeaderboardStore() {
         gallery: prev.gallery.filter((s) => s.id !== id),
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Slide galeri dihapus', 'danger');
+      void runCloudWrite(() => deleteGallerySlideCloud(id), 'Slide galeri dihapus');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
-  const moveGallerySlide = useCallback((index: number, direction: -1 | 1) => {
-    setData((prev) => {
+  const moveGallerySlide = useCallback(
+    (index: number, direction: -1 | 1) => {
+      const currentSlides = dataRef.current.gallery;
       const target = index + direction;
-      if (target < 0 || target >= prev.gallery.length) return prev;
-      const next = [...prev.gallery];
+      if (target < 0 || target >= currentSlides.length) return;
+      const next = [...currentSlides];
       const temp = next[index];
       next[index] = next[target];
       next[target] = temp;
-      return {
+      setData((prev) => ({
         ...prev,
         gallery: next,
         lastUpdated: new Date().toISOString(),
-      };
-    });
-  }, []);
+      }));
+      void runCloudWrite(() => reorderGallerySlidesCloud(next));
+    },
+    [runCloudWrite]
+  );
 
   const updateCircleProfile = useCallback(
     (payload: Partial<CircleProfile>) => {
+      const updated: CircleProfile = {
+        ...dataRef.current.circle,
+        ...payload,
+        coverImageUrl:
+          payload.coverImageUrl !== undefined
+            ? sanitizeImageUrl(payload.coverImageUrl)
+            : dataRef.current.circle.coverImageUrl,
+      };
       setData((prev) => ({
         ...prev,
-        circle: {
-          ...prev.circle,
-          ...payload,
-          coverImageUrl:
-            payload.coverImageUrl !== undefined
-              ? sanitizeImageUrl(payload.coverImageUrl)
-              : prev.circle.coverImageUrl,
-        },
+        circle: updated,
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Profil circle diperbarui', 'success');
+      void runCloudWrite(() => upsertCircleCloud(updated), 'Profil circle diperbarui');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const updateAdminCredentials = useCallback(
-    (nextEmail: string, nextPassword: string) => {
+    async (nextEmail: string, nextPassword: string) => {
+      if (isSupabaseConfigured) {
+        const res = await updateCloudAdminPassword(nextPassword);
+        if (res.ok) {
+          showToast('Password admin Supabase berhasil diperbarui', 'success');
+        } else {
+          showToast(res.error ?? 'Gagal memperbarui password', 'danger');
+        }
+        return;
+      }
       const email = nextEmail.trim();
       const password = nextPassword.trim();
       if (!email || !password) return;
@@ -312,41 +462,48 @@ export function useLeaderboardStore() {
         id,
         createdAt: new Date().toISOString(),
       };
-      setData((prev) => {
-        const initialScores: Record<string, number> = {};
-        prev.members.forEach((m, idx) => {
-          initialScores[m.id] = Math.max(10, (prev.members.length - idx) * 8);
-        });
-        return {
-          ...prev,
-          categories: [...prev.categories, newCategory],
-          scores: { ...prev.scores, [id]: initialScores },
-          previousRanks: { ...prev.previousRanks, [id]: {} },
-          lastUpdated: new Date().toISOString(),
-        };
+      const sortOrder = dataRef.current.categories.length;
+      const initialScores: Record<string, number> = {};
+      dataRef.current.members.forEach((m, idx) => {
+        initialScores[m.id] = Math.max(10, (dataRef.current.members.length - idx) * 8);
       });
+
+      setData((prev) => ({
+        ...prev,
+        categories: [...prev.categories, newCategory],
+        scores: { ...prev.scores, [id]: initialScores },
+        previousRanks: { ...prev.previousRanks, [id]: {} },
+        lastUpdated: new Date().toISOString(),
+      }));
       setActiveCategoryId(id);
-      showToast(`Kategori "${payload.name}" ditambahkan`, 'success');
+
+      void runCloudWrite(async () => {
+        await upsertCategoryCloud(newCategory, sortOrder);
+        await upsertCategoryScoresCloud(id, initialScores, {});
+      }, `Kategori "${payload.name}" ditambahkan`);
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const updateCategory = useCallback(
     (id: string, payload: Partial<Omit<Category, 'id' | 'createdAt'>>) => {
+      const idx = dataRef.current.categories.findIndex((c) => c.id === id);
+      if (idx === -1) return;
+      const updated: Category = { ...dataRef.current.categories[idx], ...payload };
       setData((prev) => ({
         ...prev,
-        categories: prev.categories.map((c) => (c.id === id ? { ...c, ...payload } : c)),
+        categories: prev.categories.map((c) => (c.id === id ? updated : c)),
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Kategori diperbarui', 'success');
+      void runCloudWrite(() => upsertCategoryCloud(updated, idx), 'Kategori diperbarui');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const deleteCategory = useCallback(
     (id: string) => {
+      if (dataRef.current.categories.length <= 1) return;
       setData((prev) => {
-        if (prev.categories.length <= 1) return prev;
         const nextScores = { ...prev.scores };
         const nextPrev = { ...prev.previousRanks };
         delete nextScores[id];
@@ -359,9 +516,9 @@ export function useLeaderboardStore() {
           lastUpdated: new Date().toISOString(),
         };
       });
-      showToast('Kategori dihapus', 'danger');
+      void runCloudWrite(() => deleteCategoryCloud(id), 'Kategori dihapus');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const addMember = useCallback(
@@ -381,6 +538,9 @@ export function useLeaderboardStore() {
         id,
         createdAt: new Date().toISOString(),
       };
+      const sortOrder = dataRef.current.members.length;
+      const catIds = dataRef.current.categories.map((c) => c.id);
+
       setData((prev) => {
         const nextScores = { ...prev.scores };
         for (const cat of prev.categories) {
@@ -393,9 +553,15 @@ export function useLeaderboardStore() {
           lastUpdated: new Date().toISOString(),
         };
       });
-      showToast(`${payload.nickname || payload.name} ditambahkan`, 'success');
+
+      void runCloudWrite(async () => {
+        await upsertMemberCloud(newMember, sortOrder);
+        await Promise.all(
+          catIds.map((catId) => upsertCategoryScoresCloud(catId, { [id]: 0 }, {}))
+        );
+      }, `${payload.nickname || payload.name} ditambahkan`);
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const updateMember = useCallback(
@@ -405,30 +571,30 @@ export function useLeaderboardStore() {
         Pick<Member, 'name' | 'nickname' | 'role' | 'bio' | 'instagram' | 'avatarUrl' | 'tone'>
       >
     ) => {
+      const idx = dataRef.current.members.findIndex((m) => m.id === id);
+      if (idx === -1) return;
+      const existing = dataRef.current.members[idx];
+      const updated: Member = {
+        ...existing,
+        ...payload,
+        avatarUrl:
+          payload.avatarUrl !== undefined
+            ? sanitizeImageUrl(payload.avatarUrl)
+            : existing.avatarUrl,
+      };
       setData((prev) => ({
         ...prev,
-        members: prev.members.map((m) =>
-          m.id === id
-            ? {
-                ...m,
-                ...payload,
-                avatarUrl:
-                  payload.avatarUrl !== undefined
-                    ? sanitizeImageUrl(payload.avatarUrl)
-                    : m.avatarUrl,
-              }
-            : m
-        ),
+        members: prev.members.map((m) => (m.id === id ? updated : m)),
         lastUpdated: new Date().toISOString(),
       }));
-      showToast('Data warga diperbarui', 'success');
+      void runCloudWrite(() => upsertMemberCloud(updated, idx), 'Data warga diperbarui');
     },
-    [showToast]
+    [runCloudWrite]
   );
 
   const deleteMember = useCallback(
     (id: string) => {
-      const target = data.members.find((m) => m.id === id);
+      const target = dataRef.current.members.find((m) => m.id === id);
       setData((prev) => {
         const nextScores: AppData['scores'] = {};
         const nextPrev: AppData['previousRanks'] = {};
@@ -448,9 +614,12 @@ export function useLeaderboardStore() {
           lastUpdated: new Date().toISOString(),
         };
       });
-      showToast(`${target?.nickname ?? 'Warga'} dihapus`, 'danger');
+      void runCloudWrite(
+        () => deleteMemberCloud(id),
+        `${target?.nickname ?? 'Warga'} dihapus`
+      );
     },
-    [data.members, showToast]
+    [runCloudWrite]
   );
 
   const importAppData = useCallback(
@@ -466,33 +635,42 @@ export function useLeaderboardStore() {
           showToast('Format file backup tidak valid', 'danger');
           return false;
         }
-        setData((prev) => ({
-          ...prev,
+        const merged: AppData = {
+          ...dataRef.current,
           ...parsed,
-          circle: { ...prev.circle, ...parsed.circle },
-          gallery: Array.isArray(parsed.gallery) ? parsed.gallery : prev.gallery,
-          archives: Array.isArray(parsed.archives) ? parsed.archives : prev.archives,
+          circle: { ...dataRef.current.circle, ...parsed.circle },
+          gallery: Array.isArray(parsed.gallery) ? parsed.gallery : dataRef.current.gallery,
+          archives: Array.isArray(parsed.archives)
+            ? parsed.archives
+            : dataRef.current.archives,
           previousRanks: parsed.previousRanks ?? {},
-          adminEmail: parsed.adminEmail ?? prev.adminEmail,
-          adminPassword: parsed.adminPassword ?? prev.adminPassword,
+          adminEmail: parsed.adminEmail ?? dataRef.current.adminEmail,
+          adminPassword: parsed.adminPassword ?? dataRef.current.adminPassword,
           lastUpdated: new Date().toISOString(),
-        }));
-        showToast('Data backup berhasil dimuat', 'success');
+        };
+        setData(merged);
+        void runCloudWrite(
+          () => replaceAllCloudData(merged),
+          'Data backup berhasil dimuat & disinkronkan'
+        );
         return true;
       } catch {
         showToast('Gagal membaca file JSON backup', 'danger');
         return false;
       }
     },
-    [showToast]
+    [runCloudWrite, showToast]
   );
 
   const resetAllData = useCallback(() => {
     const fresh = repository.reset();
     setData(fresh);
     setActiveCategoryId(fresh.categories[0]?.id ?? '');
-    showToast('Data direset ke setelan awal 10 warga', 'neutral');
-  }, [showToast]);
+    void runCloudWrite(
+      () => replaceAllCloudData(fresh),
+      'Data direset ke setelan awal (10 warga & 6 kategori)'
+    );
+  }, [runCloudWrite]);
 
   return {
     data,
@@ -506,9 +684,16 @@ export function useLeaderboardStore() {
     rankedMembers,
     memberTitles,
     storageBytes,
+    cloudReady,
+    cloudNeedsSeed,
+    isSyncing,
+    isSupabaseConfigured,
     toast,
     setActiveCategoryId,
     getRankedMembers,
+    refreshFromCloud,
+    ensureCloudSeeded,
+    uploadMedia,
     saveCategoryScores,
     archiveCategorySnapshot,
     deleteArchiveEdition,

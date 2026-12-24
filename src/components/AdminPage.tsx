@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
+  Cloud,
   Download,
   ExternalLink,
   Eye,
@@ -14,9 +15,11 @@ import {
   ImagePlus,
   KeyRound,
   Link as LinkIcon,
+  Loader2,
   LogOut,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Trash2,
@@ -34,7 +37,13 @@ import type {
 } from '../types';
 import { TONE_BG } from '../data/seed';
 import { computeRankedList } from '../hooks/useLeaderboardStore';
-import { isAdminSessionActive, repository, setAdminSession } from '../services/storage';
+import { isAdminSessionActive, setAdminSession } from '../services/storage';
+import { isSupabaseConfigured, supabase } from '../services/supabaseClient';
+import {
+  getCloudAdminSession,
+  signInCloudAdmin,
+  signOutCloudAdmin,
+} from '../services/supabaseRepo';
 import { MemberAvatar } from './MemberAvatar';
 
 interface AdminPageProps {
@@ -48,7 +57,15 @@ interface AdminPageProps {
   adminEmail: string;
   adminPassword: string;
   storageBytes: number;
+  isSyncing: boolean;
   onExitToPublic: () => void;
+  onRefreshCloud: () => Promise<void>;
+  onEnsureCloudSeeded: () => Promise<void>;
+  onUploadMedia: (
+    file: File,
+    folder: 'avatars' | 'gallery' | 'cover',
+    options?: { maxWidth?: number; aspect?: 'square' | 'portrait' | 'wide' }
+  ) => Promise<string>;
   onSaveCategoryScores: (
     categoryId: string,
     nextScores: Record<string, number>,
@@ -83,7 +100,7 @@ interface AdminPageProps {
   onUpdateCategory: (id: string, payload: Partial<Omit<Category, 'id' | 'createdAt'>>) => void;
   onDeleteCategory: (id: string) => void;
   onUpdateCircle: (payload: Partial<CircleProfile>) => void;
-  onUpdateCredentials: (email: string, password: string) => void;
+  onUpdateCredentials: (email: string, password: string) => Promise<void>;
   onImportJson: (raw: string) => boolean;
   onResetAll: () => void;
 }
@@ -109,7 +126,11 @@ export function AdminPage({
   adminEmail,
   adminPassword,
   storageBytes,
+  isSyncing,
   onExitToPublic,
+  onRefreshCloud,
+  onEnsureCloudSeeded,
+  onUploadMedia,
   onSaveCategoryScores,
   onArchiveCategory,
   onDeleteArchive,
@@ -128,33 +149,93 @@ export function AdminPage({
   onImportJson,
   onResetAll,
 }: AdminPageProps) {
-  const [authed, setAuthed] = useState<boolean>(() => isAdminSessionActive());
+  const [checkingAuth, setCheckingAuth] = useState<boolean>(isSupabaseConfigured);
+  const [authed, setAuthed] = useState<boolean>(() =>
+    isSupabaseConfigured ? false : isAdminSessionActive()
+  );
   const [emailInput, setEmailInput] = useState('');
   const [passInput, setPassInput] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('rankings');
 
-  const handleLogin = (e: React.FormEvent) => {
+  // Check existing Supabase Auth session on mount
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    let mounted = true;
+    void getCloudAdminSession().then((ok) => {
+      if (!mounted) return;
+      setAuthed(ok);
+      setCheckingAuth(false);
+      if (ok) {
+        void onEnsureCloudSeeded();
+      }
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const ok =
+        (session?.user?.email?.toLowerCase() ?? '') === 'penjajaha1@gmail.com';
+      setAuthed(ok);
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [onEnsureCloudSeeded]);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLoginError('');
+
+    if (isSupabaseConfigured) {
+      setLoggingIn(true);
+      const res = await signInCloudAdmin(emailInput, passInput);
+      setLoggingIn(false);
+      if (res.ok) {
+        setAuthed(true);
+        setPassInput('');
+        await onEnsureCloudSeeded();
+      } else {
+        setLoginError(res.error ?? 'Email atau password admin salah.');
+      }
+      return;
+    }
+
     const matchEmail = emailInput.trim().toLowerCase() === adminEmail.trim().toLowerCase();
     const matchPass = passInput === adminPassword;
-
     if (matchEmail && matchPass) {
       setAdminSession(true);
       setAuthed(true);
-      setLoginError('');
       setPassInput('');
     } else {
       setLoginError('Email atau password admin salah.');
     }
   };
 
-  const handleLogout = () => {
-    setAdminSession(false);
+  const handleLogout = async () => {
+    if (isSupabaseConfigured) {
+      await signOutCloudAdmin();
+    } else {
+      setAdminSession(false);
+    }
     setAuthed(false);
     setPassInput('');
   };
+
+  if (checkingAuth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F4F0] text-sm text-[#666660]">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        Memeriksa sesi admin...
+      </div>
+    );
+  }
 
   if (!authed) {
     return (
@@ -170,7 +251,7 @@ export function AdminPage({
                 />
               )}
               <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#777770] uppercase">
-                Admin Access
+                {isSupabaseConfigured ? 'Cloud Admin' : 'Admin Access'}
               </span>
             </div>
             <KeyRound className="h-4 w-4 text-[#777770]" />
@@ -237,9 +318,11 @@ export function AdminPage({
 
             <button
               type="submit"
-              className="mt-1 w-full rounded-full bg-[#181816] py-3 text-sm font-semibold text-[#F4F4F0] transition hover:bg-[#2E2E2B]"
+              disabled={loggingIn}
+              className="mt-1 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#181816] py-3 text-sm font-semibold text-[#F4F4F0] transition hover:bg-[#2E2E2B] disabled:opacity-60"
             >
-              Masuk Panel Admin
+              {loggingIn && <Loader2 className="h-4 w-4 animate-spin" />}
+              {loggingIn ? 'Memeriksa...' : 'Masuk Panel Admin'}
             </button>
           </form>
 
@@ -272,12 +355,34 @@ export function AdminPage({
             <span className="font-display text-sm font-bold tracking-tight text-[#181816] sm:text-base">
               {circle.name}
             </span>
-            <span className="font-mono-label rounded-full bg-[#181816] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[#F4F4F0] uppercase">
-              Admin
+            <span
+              className={`font-mono-label hidden items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase sm:inline-flex ${
+                isSupabaseConfigured
+                  ? 'bg-[#E3F1E8] text-[#1F6B43]'
+                  : 'bg-[#FBF6E8] text-[#8C6D1F]'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isSupabaseConfigured ? 'bg-[#1F6B43]' : 'bg-[#C4962C]'
+                }`}
+              />
+              {isSupabaseConfigured ? 'Cloud Aktif' : 'Mode Lokal'}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
+            {isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => void onRefreshCloud()}
+                disabled={isSyncing}
+                title="Ambil data terbaru dari Supabase"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#D8D8D0] bg-white text-[#52524D] transition hover:border-[#181816] hover:text-[#181816] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              </button>
+            )}
             <button
               type="button"
               onClick={onExitToPublic}
@@ -288,7 +393,7 @@ export function AdminPage({
             </button>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={() => void handleLogout()}
               title="Keluar sesi admin"
               className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E4E4DE] bg-[#EAEAE4] px-3 py-1.5 text-xs font-semibold text-[#52524D] transition hover:bg-[#DFDFD8] hover:text-[#181816]"
             >
@@ -346,6 +451,7 @@ export function AdminPage({
         {activeTab === 'gallery' && (
           <AdminGalleryTab
             slides={gallery}
+            onUploadMedia={onUploadMedia}
             onAdd={onAddGallerySlide}
             onUpdate={onUpdateGallerySlide}
             onDelete={onDeleteGallerySlide}
@@ -356,6 +462,7 @@ export function AdminPage({
         {activeTab === 'members' && (
           <AdminMembersTab
             members={members}
+            onUploadMedia={onUploadMedia}
             onAdd={onAddMember}
             onUpdate={onUpdateMember}
             onDelete={onDeleteMember}
@@ -378,6 +485,7 @@ export function AdminPage({
             adminEmail={adminEmail}
             adminPassword={adminPassword}
             storageBytes={storageBytes}
+            onUploadMedia={onUploadMedia}
             onUpdateCircle={onUpdateCircle}
             onUpdateCredentials={onUpdateCredentials}
             onImportJson={onImportJson}
@@ -722,7 +830,6 @@ function AdminRankingsTab({
         })}
       </div>
 
-      {/* Manage Saved Archives */}
       {archives.length > 0 && (
         <div className="mt-4 rounded-3xl border border-[#E4E4DE] bg-white p-5">
           <h3 className="font-display text-base font-bold text-[#181816]">
@@ -764,12 +871,14 @@ function AdminRankingsTab({
 /* -------------------------------------------------------------------------- */
 function AdminGalleryTab({
   slides,
+  onUploadMedia,
   onAdd,
   onUpdate,
   onDelete,
   onMove,
 }: {
   slides: GallerySlide[];
+  onUploadMedia: AdminPageProps['onUploadMedia'];
   onAdd: AdminPageProps['onAddGallerySlide'];
   onUpdate: AdminPageProps['onUpdateGallerySlide'];
   onDelete: AdminPageProps['onDeleteGallerySlide'];
@@ -782,6 +891,7 @@ function AdminGalleryTab({
   const [caption, setCaption] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [photoMode, setPhotoMode] = useState<'upload' | 'url'>('upload');
+  const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -815,20 +925,24 @@ function AdminGalleryTab({
       return;
     }
     try {
+      setUploading(true);
       setUploadError('');
-      const compressed = await repository.uploadImage(file, {
-        maxWidth: 860,
+      const url = await onUploadMedia(file, 'gallery', {
+        maxWidth: 1280,
         aspect: 'wide',
       });
-      setImageUrl(compressed);
-    } catch {
-      setUploadError('Gagal memproses foto. Coba gambar lain.');
+      setImageUrl(url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal upload foto.');
+    } finally {
+      setUploading(false);
     }
     e.target.value = '';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     const payload = {
       title: title.trim(),
       location: location.trim(),
@@ -1042,10 +1156,12 @@ function AdminGalleryTab({
                         />
                         <button
                           type="button"
+                          disabled={uploading}
                           onClick={() => fileRef.current?.click()}
-                          className="rounded-full border border-dashed border-[#B6B6AE] bg-[#FAF9F6] px-4 py-1.5 text-xs font-semibold text-[#181816] hover:border-[#181816]"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#B6B6AE] bg-[#FAF9F6] px-4 py-1.5 text-xs font-semibold text-[#181816] hover:border-[#181816] disabled:opacity-60"
                         >
-                          Pilih Foto dari Device
+                          {uploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {uploading ? 'Mengupload...' : 'Pilih Foto dari Device'}
                         </button>
                       </>
                     )}
@@ -1115,7 +1231,8 @@ function AdminGalleryTab({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 rounded-full bg-[#181816] py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B]"
+                    disabled={uploading}
+                    className="flex-1 rounded-full bg-[#181816] py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-50"
                   >
                     {editing ? 'Simpan Slide' : 'Tambahkan'}
                   </button>
@@ -1134,11 +1251,13 @@ function AdminGalleryTab({
 /* -------------------------------------------------------------------------- */
 function AdminMembersTab({
   members,
+  onUploadMedia,
   onAdd,
   onUpdate,
   onDelete,
 }: {
   members: Member[];
+  onUploadMedia: AdminPageProps['onUploadMedia'];
   onAdd: AdminPageProps['onAddMember'];
   onUpdate: AdminPageProps['onUpdateMember'];
   onDelete: AdminPageProps['onDeleteMember'];
@@ -1154,6 +1273,7 @@ function AdminMembersTab({
   const [avatarUrl, setAvatarUrl] = useState('');
   const [tone, setTone] = useState<EditorialTone>('stone');
   const [photoMode, setPhotoMode] = useState<'upload' | 'url'>('upload');
+  const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -1193,20 +1313,24 @@ function AdminMembersTab({
       return;
     }
     try {
+      setUploading(true);
       setUploadError('');
-      const compressed = await repository.uploadImage(file, {
-        maxWidth: 420,
+      const url = await onUploadMedia(file, 'avatars', {
+        maxWidth: 640,
         aspect: 'portrait',
       });
-      setAvatarUrl(compressed);
-    } catch {
-      setUploadError('Gagal memproses foto. Coba gambar lain.');
+      setAvatarUrl(url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal upload foto.');
+    } finally {
+      setUploading(false);
     }
     e.target.value = '';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     const trimmedName = name.trim();
     if (!trimmedName) return;
     const payload = {
@@ -1386,10 +1510,12 @@ function AdminMembersTab({
                         />
                         <button
                           type="button"
+                          disabled={uploading}
                           onClick={() => fileRef.current?.click()}
-                          className="flex-1 rounded-xl border border-dashed border-[#B6B6AE] bg-[#FAF9F6] py-2 text-xs font-semibold text-[#181816] transition hover:border-[#181816]"
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#B6B6AE] bg-[#FAF9F6] py-2 text-xs font-semibold text-[#181816] transition hover:border-[#181816] disabled:opacity-60"
                         >
-                          Pilih Foto dari Device
+                          {uploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {uploading ? 'Mengupload...' : 'Pilih Foto dari Device'}
                         </button>
                         {avatarUrl && (
                           <button
@@ -1517,7 +1643,8 @@ function AdminMembersTab({
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 rounded-full bg-[#181816] py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B]"
+                    disabled={uploading}
+                    className="flex-1 rounded-full bg-[#181816] py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-50"
                   >
                     {editing ? 'Simpan' : 'Tambahkan'}
                   </button>
@@ -1760,6 +1887,7 @@ function AdminProfileTab({
   adminEmail,
   adminPassword,
   storageBytes,
+  onUploadMedia,
   onUpdateCircle,
   onUpdateCredentials,
   onImportJson,
@@ -1770,6 +1898,7 @@ function AdminProfileTab({
   adminEmail: string;
   adminPassword: string;
   storageBytes: number;
+  onUploadMedia: AdminPageProps['onUploadMedia'];
   onUpdateCircle: AdminPageProps['onUpdateCircle'];
   onUpdateCredentials: AdminPageProps['onUpdateCredentials'];
   onImportJson: AdminPageProps['onImportJson'];
@@ -1784,9 +1913,10 @@ function AdminProfileTab({
   const [description, setDescription] = useState(circle.description);
   const [coverImageUrl, setCoverImageUrl] = useState(circle.coverImageUrl);
   const [coverCaption, setCoverCaption] = useState(circle.coverCaption);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   const [newEmail, setNewEmail] = useState(adminEmail);
-  const [newPass, setNewPass] = useState(adminPassword);
+  const [newPass, setNewPass] = useState(isSupabaseConfigured ? '' : adminPassword);
   const coverRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
@@ -1806,13 +1936,16 @@ function AdminProfileTab({
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
     try {
-      const compressed = await repository.uploadImage(file, {
-        maxWidth: 960,
+      setUploadingCover(true);
+      const url = await onUploadMedia(file, 'cover', {
+        maxWidth: 1280,
         aspect: 'wide',
       });
-      setCoverImageUrl(compressed);
+      setCoverImageUrl(url);
     } catch {
       // ignore
+    } finally {
+      setUploadingCover(false);
     }
     e.target.value = '';
   };
@@ -1877,7 +2010,8 @@ function AdminProfileTab({
           </div>
           <button
             type="submit"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#181816] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B]"
+            disabled={uploadingCover}
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#181816] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-50"
           >
             <Check className="h-4 w-4" />
             Simpan Profil
@@ -1990,11 +2124,16 @@ function AdminProfileTab({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={uploadingCover}
                     onClick={() => coverRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2B]"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-60"
                   >
-                    <ImagePlus className="h-3.5 w-3.5" />
-                    Ganti Foto Utama
+                    {uploadingCover ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    {uploadingCover ? 'Mengupload...' : 'Ganti Foto Utama'}
                   </button>
                   <button
                     type="button"
@@ -2017,26 +2156,36 @@ function AdminProfileTab({
         </div>
       </form>
 
-      {/* Storage Meter + Backup Export/Import */}
+      {/* Cloud Status + Backup Export/Import */}
       <div className="rounded-3xl border border-[#E4E4DE] bg-white p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
-            <h3 className="font-display text-lg font-bold text-[#181816]">
-              Kapasitas Lokal &amp; Backup Data
-            </h3>
-            <p className="mt-1 text-xs text-[#6E6E68]">
-              Terpakai <strong className="text-[#181816]">{storageMb} MB</strong> dari ~5.00 MB
-              kuota browser ({storagePct}%). Gunakan Export/Import untuk backup sebelum migrasi
-              Supabase.
-            </p>
-            <div className="mt-2.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#EAEAE4]">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  storagePct > 80 ? 'bg-[#B43C32]' : 'bg-[#181816]'
-                }`}
-                style={{ width: `${Math.max(4, storagePct)}%` }}
-              />
+            <div className="flex items-center gap-2">
+              <Cloud className="h-4 w-4 text-[#1F6B43]" />
+              <h3 className="font-display text-lg font-bold text-[#181816]">
+                {isSupabaseConfigured ? 'Supabase Cloud Terhubung' : 'Penyimpanan Lokal & Backup'}
+              </h3>
             </div>
+            {isSupabaseConfigured ? (
+              <p className="mt-1 text-xs leading-relaxed text-[#6E6E68]">
+                Seluruh data warga, skor, kategori, arsip, dan foto (bucket <code className="font-mono-label">media</code>) tersimpan di Supabase Cloud dan sinkron otomatis ke semua HP teman.
+              </p>
+            ) : (
+              <>
+                <p className="mt-1 text-xs text-[#6E6E68]">
+                  Terpakai <strong className="text-[#181816]">{storageMb} MB</strong> dari ~5.00 MB
+                  kuota browser ({storagePct}%). Tambahkan env Supabase di Vercel untuk mengaktifkan sinkronisasi cloud.
+                </p>
+                <div className="mt-2.5 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[#EAEAE4]">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      storagePct > 80 ? 'bg-[#B43C32]' : 'bg-[#181816]'
+                    }`}
+                    style={{ width: `${Math.max(4, storagePct)}%` }}
+                  />
+                </div>
+              </>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -2067,32 +2216,42 @@ function AdminProfileTab({
         </div>
       </div>
 
-      {/* Admin Email/Password & Reset */}
+      {/* Admin Password & Reset */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-3xl border border-[#E4E4DE] bg-white p-5">
-          <h3 className="font-display text-lg font-bold text-[#181816]">Akun Login Admin</h3>
+          <h3 className="font-display text-lg font-bold text-[#181816]">
+            {isSupabaseConfigured ? 'Ubah Password Admin' : 'Akun Login Admin'}
+          </h3>
           <p className="mt-1 text-xs text-[#6E6E68]">
-            Ubah email atau password login admin lokal (nanti terhubung ke Supabase Auth).
+            {isSupabaseConfigured
+              ? `Akun aktif: ${adminEmail}. Masukkan password baru (min. 6 karakter).`
+              : 'Ubah email atau password login admin lokal.'}
           </p>
           <div className="mt-4 flex flex-col gap-2.5">
-            <input
-              type="email"
-              value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
-              placeholder="Email admin"
-              className="w-full rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3 py-2 text-sm text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
-            />
+            {!isSupabaseConfigured && (
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="Email admin"
+                className="w-full rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3 py-2 text-sm text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
+              />
+            )}
             <div className="flex gap-2">
               <input
                 type="password"
                 value={newPass}
                 onChange={(e) => setNewPass(e.target.value)}
-                placeholder="Password baru"
+                placeholder="Password baru..."
                 className="flex-1 rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3 py-2 text-sm text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
               />
               <button
                 type="button"
-                onClick={() => onUpdateCredentials(newEmail, newPass)}
+                onClick={() => {
+                  void onUpdateCredentials(newEmail, newPass).then(() => {
+                    if (isSupabaseConfigured) setNewPass('');
+                  });
+                }}
                 className="shrink-0 whitespace-nowrap rounded-xl bg-[#181816] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2B]"
               >
                 Simpan
@@ -2104,12 +2263,16 @@ function AdminProfileTab({
         <div className="rounded-3xl border border-[#E4E4DE] bg-white p-5">
           <h3 className="font-display text-lg font-bold text-[#181816]">Reset Data Awal</h3>
           <p className="mt-1 text-xs text-[#6E6E68]">
-            Kembalikan profil, 5 slide kebersamaan, 10 warga resmi penjajaha1, 4 kategori, dan skor ke setelan awal.
+            Kembalikan profil, 5 slide kebersamaan, 10 warga resmi penjajaha1, 6 kategori, dan skor ke setelan awal.
           </p>
           <button
             type="button"
             onClick={() => {
-              if (window.confirm('Yakin ingin mereset semua data ke setelan awal 10 warga?')) {
+              if (
+                window.confirm(
+                  'Yakin ingin mereset semua data (termasuk di cloud) ke setelan awal 10 warga & 6 kategori?'
+                )
+              ) {
                 onResetAll();
               }
             }}

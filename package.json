@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "canvas-confetti": "^1.9.3",
     "framer-motion": "^12.4.7",
     "lucide-react": "^0.475.0",

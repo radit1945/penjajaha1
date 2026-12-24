@@ -37,17 +37,14 @@ export default function App() {
   const store = useLeaderboardStore();
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation().route);
 
-  // Sync initial ?cat= query param if someone opens /klasemen?cat=... directly
   useEffect(() => {
     const { catParam } = parseRouteFromLocation();
     if (catParam && store.categories.some((c) => c.id === catParam)) {
       store.setActiveCategoryId(catParam);
     }
-    // run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Support browser Back / Forward buttons natively
   useEffect(() => {
     const onPopState = () => {
       const parsed = parseRouteFromLocation();
@@ -60,7 +57,6 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [store]);
 
-  // Keep page title clean per route
   useEffect(() => {
     const base = store.circle.name || 'penjajaha1';
     if (route === 'admin') document.title = `Admin — ${base}`;
@@ -115,7 +111,11 @@ export default function App() {
           adminEmail={store.data.adminEmail}
           adminPassword={store.data.adminPassword}
           storageBytes={store.storageBytes}
+          isSyncing={store.isSyncing}
           onExitToPublic={() => navigate('home')}
+          onRefreshCloud={() => store.refreshFromCloud(false)}
+          onEnsureCloudSeeded={store.ensureCloudSeeded}
+          onUploadMedia={store.uploadMedia}
           onSaveCategoryScores={store.saveCategoryScores}
           onArchiveCategory={store.archiveCategorySnapshot}
           onDeleteArchive={store.deleteArchiveEdition}
@@ -220,7 +220,6 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      {/* Clean Minimal Editorial Footer with official IG + discrete Admin link */}
       <footer className="border-t border-[#E4E4DE] bg-[#F4F4F0] pb-20 md:pb-0">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#7A7A73] sm:flex-row sm:px-8">
           <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
