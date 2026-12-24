@@ -1,4 +1,4 @@
-import { ArrowUpRight, Instagram } from 'lucide-react';
+import { ArrowUpRight, Crown, Instagram } from 'lucide-react';
 import type { Category, CircleProfile, GallerySlide, Member, RankedMember } from '../types';
 import { formatInstagramHandle, getInstagramUrl } from '../utils/social';
 import { MemberAvatar } from './MemberAvatar';
@@ -278,13 +278,21 @@ export function CircleHome({
 
                 {top ? (
                   <div className="mt-5 flex items-center gap-3 border-t border-[#EFEFEA] pt-4">
-                    <MemberAvatar
-                      src={top.avatarUrl}
-                      name={top.name}
-                      tone={top.tone}
-                      className="h-11 w-11"
-                      roundedClassName="rounded-xl"
-                    />
+                    <div className="relative shrink-0">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1.5 -right-1.5 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white bg-[#181816] text-[#E3C068] shadow-xs"
+                      >
+                        <Crown className="h-3 w-3" />
+                      </span>
+                      <MemberAvatar
+                        src={top.avatarUrl}
+                        name={top.name}
+                        tone={top.tone}
+                        className="h-11 w-11 ring-1 ring-[#E3C068]/70"
+                        roundedClassName="rounded-xl"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-display text-sm font-bold text-[#181816]">
                         {top.nickname}

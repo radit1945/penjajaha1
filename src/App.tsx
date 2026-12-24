@@ -117,7 +117,7 @@ export default function App() {
           onExitToPublic={() => navigate('home')}
           onRefreshCloud={() => store.refreshFromCloud(false)}
           onEnsureCloudSeeded={store.ensureCloudSeeded}
-          onUploadMedia={store.uploadMedia}
+          onUploadPreparedMedia={store.uploadPreparedMedia}
           onSaveCategoryScores={store.saveCategoryScores}
           onArchiveCategory={store.archiveCategorySnapshot}
           onDeleteArchive={store.deleteArchiveEdition}

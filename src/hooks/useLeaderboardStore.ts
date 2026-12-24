@@ -10,7 +10,7 @@ import type {
   RankedMember,
 } from '../types';
 import { createSeedData } from '../data/seed';
-import { repository, sanitizeImageUrl } from '../services/storage';
+import { blobToDataUrl, repository, sanitizeImageUrl } from '../services/storage';
 import { isSupabaseConfigured } from '../services/supabaseClient';
 import {
   deleteArchiveCloud,
@@ -22,6 +22,7 @@ import {
   reorderGallerySlidesCloud,
   replaceAllCloudData,
   updateCloudAdminPassword,
+  uploadCloudBlob,
   uploadCloudImage,
   upsertCategoryCloud,
   upsertCategoryScoresCloud,
@@ -202,6 +203,17 @@ export function useLeaderboardStore() {
         return uploadCloudImage(file, folder, options);
       }
       return repository.uploadImage(file, options);
+    },
+    []
+  );
+
+  /** Upload already-cropped WebP Blob directly to Supabase Storage (or Data URL fallback) */
+  const uploadPreparedMedia = useCallback(
+    async (blob: Blob, folder: 'avatars' | 'gallery' | 'cover'): Promise<string> => {
+      if (isSupabaseConfigured) {
+        return uploadCloudBlob(blob, folder);
+      }
+      return blobToDataUrl(blob);
     },
     []
   );
@@ -694,6 +706,7 @@ export function useLeaderboardStore() {
     refreshFromCloud,
     ensureCloudSeeded,
     uploadMedia,
+    uploadPreparedMedia,
     saveCategoryScores,
     archiveCategorySnapshot,
     deleteArchiveEdition,

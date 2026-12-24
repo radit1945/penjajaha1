@@ -22,6 +22,15 @@ export interface DataRepository {
   ): Promise<string>;
 }
 
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal memproses gambar.'));
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.readAsDataURL(blob);
+  });
+}
+
 /** Ensures image URLs use only safe protocols (http, https, root-relative, or data:image) */
 export function sanitizeImageUrl(url: string): string {
   const trimmed = url.trim();

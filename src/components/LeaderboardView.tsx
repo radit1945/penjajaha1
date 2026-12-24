@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowDown, ArrowUp, History, Instagram, Minus } from 'lucide-react';
+import { ArrowDown, ArrowUp, Crown, History, Instagram, Minus } from 'lucide-react';
 import type { ArchiveEdition, Category, RankedMember } from '../types';
 import { formatInstagramHandle, getInstagramUrl } from '../utils/social';
 import { MemberAvatar } from './MemberAvatar';
@@ -71,10 +71,12 @@ export function LeaderboardView({
     return forCat.length > 0 ? forCat : archives;
   }, [archives, activeCategoryId, showAllArchives]);
 
+  const categoryLabel = activeCategory?.name ?? '';
+
   return (
     <div className="mx-auto max-w-4xl pb-12">
       {/* Page Header */}
-      <div className="mb-7 flex flex-col justify-between gap-3 border-b border-[#E4E4DE] pb-5 sm:mb-8 sm:flex-row sm:items-end">
+      <div className="mb-6 flex flex-col justify-between gap-3 border-b border-[#E4E4DE] pb-5 sm:mb-7 sm:flex-row sm:items-end">
         <div>
           <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#6E6E68] uppercase">
             Klasemen Resmi · Dikurasi Admin
@@ -91,7 +93,7 @@ export function LeaderboardView({
       </div>
 
       {/* Editorial Category Filter Strip */}
-      <div className="mb-7 sm:mb-8">
+      <div className="mb-6">
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
           {categories.map((cat) => {
             const isActive = cat.id === activeCategoryId;
@@ -118,11 +120,29 @@ export function LeaderboardView({
             );
           })}
         </div>
-
-        {activeCategory?.description && (
-          <p className="mt-3 text-xs text-[#666660] sm:text-sm">{activeCategory.description}</p>
-        )}
       </div>
+
+      {/* Active Category Title Banner right above the rankings */}
+      {activeCategory && (
+        <div className="mb-5 flex flex-col justify-between gap-2 rounded-2xl border border-[#E4E4DE] bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:px-5 sm:py-4">
+          <div className="min-w-0">
+            <span className="font-mono-label text-[10px] font-medium tracking-widest text-[#84847E] uppercase">
+              Kategori Aktif
+            </span>
+            <h2 className="font-display text-xl font-extrabold tracking-tight text-[#181816] sm:text-2xl">
+              {activeCategory.name}
+            </h2>
+            {activeCategory.description && (
+              <p className="mt-0.5 text-xs text-[#666660] sm:text-sm">
+                {activeCategory.description}
+              </p>
+            )}
+          </div>
+          <span className="font-mono-label shrink-0 self-start rounded-full bg-[#F4F4F0] px-3 py-1 text-[11px] font-medium text-[#5C5C57] sm:self-center">
+            {rankedMembers.length} Warga
+          </span>
+        </div>
+      )}
 
       {/* Leaderboard List */}
       {rankedMembers.length === 0 ? (
@@ -139,7 +159,7 @@ export function LeaderboardView({
               const igUrl = getInstagramUrl(member.instagram);
               const igHandle = formatInstagramHandle(member.instagram);
 
-              // #1 — Featured bigger card
+              // #1 — Featured bigger card with small crown on photo frame
               if (isFirst) {
                 return (
                   <motion.article
@@ -153,18 +173,27 @@ export function LeaderboardView({
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
                       <div className="flex items-center gap-3.5 sm:contents">
-                        <MemberAvatar
-                          src={member.avatarUrl}
-                          name={member.name}
-                          tone={member.tone}
-                          className="h-20 w-20 ring-2 ring-[#E3C068]/70 sm:h-32 sm:w-32"
-                          roundedClassName="rounded-2xl"
-                        />
+                        {/* Photo frame with tasteful small gold crown */}
+                        <div className="relative shrink-0 pt-2">
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-1 left-1/2 z-10 flex h-6 w-6 -translate-x-1/2 items-center justify-center rounded-full border border-[#181816] bg-[#E3C068] text-[#181816] shadow-sm sm:-top-1.5 sm:h-7 sm:w-7"
+                          >
+                            <Crown className="h-3.5 w-3.5 fill-[#181816]/15 sm:h-4 sm:w-4" />
+                          </span>
+                          <MemberAvatar
+                            src={member.avatarUrl}
+                            name={member.name}
+                            tone={member.tone}
+                            className="h-20 w-20 ring-2 ring-[#E3C068]/80 sm:h-32 sm:w-32"
+                            roundedClassName="rounded-2xl"
+                          />
+                        </div>
 
                         <div className="min-w-0 flex-1 sm:hidden">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono-label rounded-full bg-[#E3C068] px-2.5 py-0.5 text-[10px] font-semibold text-[#181816]">
-                              #01 · PERINGKAT 1
+                            <span className="font-mono-label inline-flex items-center gap-1 rounded-full bg-[#E3C068] px-2.5 py-0.5 text-[10px] font-semibold text-[#181816]">
+                              #01 · Peringkat Satu{categoryLabel ? ` · ${categoryLabel}` : ''}
                             </span>
                             <MovementPill delta={member.rankDelta} dark />
                           </div>
@@ -186,9 +215,9 @@ export function LeaderboardView({
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="hidden items-center gap-2.5 sm:flex">
-                          <span className="font-mono-label rounded-full bg-[#E3C068] px-3 py-0.5 text-[11px] font-semibold tracking-wider text-[#181816] uppercase">
-                            #01 · Peringkat Satu
+                        <div className="hidden flex-wrap items-center gap-2 sm:flex">
+                          <span className="font-mono-label rounded-full bg-[#E3C068] px-3 py-0.5 text-[11px] font-semibold tracking-wide text-[#181816] uppercase">
+                            #01 · Peringkat Satu{categoryLabel ? ` · ${categoryLabel}` : ''}
                           </span>
                           <MovementPill delta={member.rankDelta} dark />
                         </div>
@@ -240,7 +269,8 @@ export function LeaderboardView({
                     scoreText: 'text-[#1E293B]',
                     subText: 'text-[#5A6678]',
                     photoRing: 'ring-1 ring-[#B8C4D4]',
-                    tag: 'Runner Up',
+                    tag: categoryLabel ? `Peringkat Dua · ${categoryLabel}` : 'Peringkat Dua',
+                    tagBg: 'bg-white/75 border-[#C5D0DF] text-[#334155]',
                   }
                 : isThird
                 ? {
@@ -249,7 +279,8 @@ export function LeaderboardView({
                     scoreText: 'text-[#3D2516]',
                     subText: 'text-[#7A5D4B]',
                     photoRing: 'ring-1 ring-[#D4B399]',
-                    tag: 'Top 3',
+                    tag: categoryLabel ? `Peringkat Tiga · ${categoryLabel}` : 'Peringkat Tiga',
+                    tagBg: 'bg-white/75 border-[#DCC1AA] text-[#7A4B2E]',
                   }
                 : {
                     card: 'border-[#E5E5DF] bg-white',
@@ -258,6 +289,7 @@ export function LeaderboardView({
                     subText: 'text-[#70706A]',
                     photoRing: 'ring-1 ring-[#E4E4DE]',
                     tag: null,
+                    tagBg: '',
                   };
 
               return (
@@ -288,6 +320,15 @@ export function LeaderboardView({
                   />
 
                   <div className="min-w-0 flex-1">
+                    {rowTheme.tag && (
+                      <div className="mb-1">
+                        <span
+                          className={`font-mono-label inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${rowTheme.tagBg}`}
+                        >
+                          {rowTheme.tag}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <h3 className="truncate font-display text-base font-bold tracking-tight text-[#181816] sm:text-xl">
                         {member.nickname}
@@ -302,13 +343,6 @@ export function LeaderboardView({
                           <Instagram className="h-3 w-3 shrink-0" />
                           {igHandle}
                         </a>
-                      )}
-                      {rowTheme.tag && (
-                        <span
-                          className={`font-mono-label hidden rounded-full border border-current/15 px-2 py-0.5 text-[10px] font-medium uppercase md:inline-block ${rowTheme.subText}`}
-                        >
-                          {rowTheme.tag}
-                        </span>
                       )}
                     </div>
                     <p className={`mt-0.5 truncate text-xs sm:text-sm ${rowTheme.subText}`}>

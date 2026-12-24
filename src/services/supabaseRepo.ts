@@ -159,21 +159,15 @@ export async function updateCloudAdminPassword(
 /* -------------------------------------------------------------------------- */
 /* STORAGE UPLOAD                                                             */
 /* -------------------------------------------------------------------------- */
-export async function uploadCloudImage(
-  file: File,
-  folder: 'avatars' | 'gallery' | 'cover',
-  options?: { maxWidth?: number; aspect?: 'square' | 'portrait' | 'wide' }
+export async function uploadCloudBlob(
+  blob: Blob,
+  folder: 'avatars' | 'gallery' | 'cover'
 ): Promise<string> {
   if (!supabase) throw new Error('Supabase belum aktif.');
 
-  const blob = await compressImageToBlob(file, {
-    maxWidth: options?.maxWidth ?? (folder === 'avatars' ? 640 : 1280),
-    aspect: options?.aspect ?? (folder === 'avatars' ? 'portrait' : 'wide'),
-  });
-
   const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
   const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(filePath, blob, {
-    contentType: 'image/webp',
+    contentType: blob.type || 'image/webp',
     cacheControl: '3600',
     upsert: false,
   });
@@ -184,6 +178,18 @@ export async function uploadCloudImage(
 
   const { data } = supabase.storage.from(MEDIA_BUCKET).getPublicUrl(filePath);
   return data.publicUrl;
+}
+
+export async function uploadCloudImage(
+  file: File,
+  folder: 'avatars' | 'gallery' | 'cover',
+  options?: { maxWidth?: number; aspect?: 'square' | 'portrait' | 'wide' }
+): Promise<string> {
+  const blob = await compressImageToBlob(file, {
+    maxWidth: options?.maxWidth ?? (folder === 'avatars' ? 640 : 1280),
+    aspect: options?.aspect ?? (folder === 'avatars' ? 'portrait' : 'wide'),
+  });
+  return uploadCloudBlob(blob, folder);
 }
 
 /* -------------------------------------------------------------------------- */

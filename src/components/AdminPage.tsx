@@ -12,9 +12,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  ImagePlus,
   KeyRound,
-  Link as LinkIcon,
   Loader2,
   LogOut,
   Pencil,
@@ -45,6 +43,7 @@ import {
   signOutCloudAdmin,
 } from '../services/supabaseRepo';
 import { MemberAvatar } from './MemberAvatar';
+import { ImageDropEditor } from './ImageDropEditor';
 
 interface AdminPageProps {
   appData: AppData;
@@ -61,10 +60,9 @@ interface AdminPageProps {
   onExitToPublic: () => void;
   onRefreshCloud: () => Promise<void>;
   onEnsureCloudSeeded: () => Promise<void>;
-  onUploadMedia: (
-    file: File,
-    folder: 'avatars' | 'gallery' | 'cover',
-    options?: { maxWidth?: number; aspect?: 'square' | 'portrait' | 'wide' }
+  onUploadPreparedMedia: (
+    blob: Blob,
+    folder: 'avatars' | 'gallery' | 'cover'
   ) => Promise<string>;
   onSaveCategoryScores: (
     categoryId: string,
@@ -130,7 +128,7 @@ export function AdminPage({
   onExitToPublic,
   onRefreshCloud,
   onEnsureCloudSeeded,
-  onUploadMedia,
+  onUploadPreparedMedia,
   onSaveCategoryScores,
   onArchiveCategory,
   onDeleteArchive,
@@ -159,6 +157,21 @@ export function AdminPage({
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [activeTab, setActiveTab] = useState<AdminTab>('rankings');
+
+  // Prevent accidental browser file-navigation if a dropped image misses a dropzone slightly
+  useEffect(() => {
+    const preventFileNav = (e: DragEvent) => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', preventFileNav);
+    window.addEventListener('drop', preventFileNav);
+    return () => {
+      window.removeEventListener('dragover', preventFileNav);
+      window.removeEventListener('drop', preventFileNav);
+    };
+  }, []);
 
   // Check existing Supabase Auth session on mount
   useEffect(() => {
@@ -451,7 +464,7 @@ export function AdminPage({
         {activeTab === 'gallery' && (
           <AdminGalleryTab
             slides={gallery}
-            onUploadMedia={onUploadMedia}
+            onUploadPreparedMedia={onUploadPreparedMedia}
             onAdd={onAddGallerySlide}
             onUpdate={onUpdateGallerySlide}
             onDelete={onDeleteGallerySlide}
@@ -462,7 +475,7 @@ export function AdminPage({
         {activeTab === 'members' && (
           <AdminMembersTab
             members={members}
-            onUploadMedia={onUploadMedia}
+            onUploadPreparedMedia={onUploadPreparedMedia}
             onAdd={onAddMember}
             onUpdate={onUpdateMember}
             onDelete={onDeleteMember}
@@ -485,7 +498,7 @@ export function AdminPage({
             adminEmail={adminEmail}
             adminPassword={adminPassword}
             storageBytes={storageBytes}
-            onUploadMedia={onUploadMedia}
+            onUploadPreparedMedia={onUploadPreparedMedia}
             onUpdateCircle={onUpdateCircle}
             onUpdateCredentials={onUpdateCredentials}
             onImportJson={onImportJson}
@@ -871,14 +884,14 @@ function AdminRankingsTab({
 /* -------------------------------------------------------------------------- */
 function AdminGalleryTab({
   slides,
-  onUploadMedia,
+  onUploadPreparedMedia,
   onAdd,
   onUpdate,
   onDelete,
   onMove,
 }: {
   slides: GallerySlide[];
-  onUploadMedia: AdminPageProps['onUploadMedia'];
+  onUploadPreparedMedia: AdminPageProps['onUploadPreparedMedia'];
   onAdd: AdminPageProps['onAddGallerySlide'];
   onUpdate: AdminPageProps['onUpdateGallerySlide'];
   onDelete: AdminPageProps['onDeleteGallerySlide'];
@@ -890,10 +903,7 @@ function AdminGalleryTab({
   const [location, setLocation] = useState('');
   const [caption, setCaption] = useState('');
   const [imageUrl, setImageUrl] = useState('');
-  const [photoMode, setPhotoMode] = useState<'upload' | 'url'>('upload');
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const openAdd = () => {
     setEditing(null);
@@ -901,8 +911,6 @@ function AdminGalleryTab({
     setLocation('');
     setCaption('');
     setImageUrl('');
-    setPhotoMode('upload');
-    setUploadError('');
     setModalOpen(true);
   };
 
@@ -912,32 +920,7 @@ function AdminGalleryTab({
     setLocation(slide.location);
     setCaption(slide.caption);
     setImageUrl(slide.imageUrl);
-    setPhotoMode(slide.imageUrl.startsWith('http') ? 'url' : 'upload');
-    setUploadError('');
     setModalOpen(true);
-  };
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setUploadError('Pilih file gambar (JPG, PNG, WebP).');
-      return;
-    }
-    try {
-      setUploading(true);
-      setUploadError('');
-      const url = await onUploadMedia(file, 'gallery', {
-        maxWidth: 1280,
-        aspect: 'wide',
-      });
-      setImageUrl(url);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Gagal upload foto.');
-    } finally {
-      setUploading(false);
-    }
-    e.target.value = '';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1078,14 +1061,12 @@ function AdminGalleryTab({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalOpen(false)}
             className="fixed inset-0 z-50 flex items-center justify-center bg-[#181816]/45 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ opacity: 0, y: 12, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
-              onClick={(e) => e.stopPropagation()}
               className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-[#E4E4DE] bg-[#F8F8F5] p-5 shadow-2xl sm:p-6"
             >
               <div className="mb-4 flex items-center justify-between">
@@ -1095,6 +1076,7 @@ function AdminGalleryTab({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
+                  aria-label="Tutup modal slide"
                   className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E4DE] bg-white text-[#52524D] hover:border-[#181816]"
                 >
                   <X className="h-4 w-4" />
@@ -1102,84 +1084,14 @@ function AdminGalleryTab({
               </div>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <div className="rounded-2xl border border-[#E4E4DE] bg-white p-3">
-                  <div className="aspect-[16/9] max-h-40 w-full overflow-hidden rounded-xl bg-[#EAEAE4]">
-                    {imageUrl ? (
-                      <img
-                        src={imageUrl}
-                        alt="Preview slide"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs text-[#8A8A83]">
-                        Upload foto atau tempel URL gambar
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1 rounded-full bg-[#F1F1EC] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setPhotoMode('upload')}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                          photoMode === 'upload'
-                            ? 'bg-[#181816] text-white'
-                            : 'text-[#666660] hover:text-[#181816]'
-                        }`}
-                      >
-                        <ImagePlus className="h-3.5 w-3.5" />
-                        Upload Foto
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPhotoMode('url')}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                          photoMode === 'url'
-                            ? 'bg-[#181816] text-white'
-                            : 'text-[#666660] hover:text-[#181816]'
-                        }`}
-                      >
-                        <LinkIcon className="h-3.5 w-3.5" />
-                        URL Gambar
-                      </button>
-                    </div>
-
-                    {photoMode === 'upload' && (
-                      <>
-                        <input
-                          ref={fileRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handleUpload}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          disabled={uploading}
-                          onClick={() => fileRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-[#B6B6AE] bg-[#FAF9F6] px-4 py-1.5 text-xs font-semibold text-[#181816] hover:border-[#181816] disabled:opacity-60"
-                        >
-                          {uploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          {uploading ? 'Mengupload...' : 'Pilih Foto dari Device'}
-                        </button>
-                      </>
-                    )}
-                  </div>
-
-                  {photoMode === 'url' && (
-                    <input
-                      type="url"
-                      value={imageUrl.startsWith('data:') ? '' : imageUrl}
-                      onChange={(e) => setImageUrl(e.target.value)}
-                      placeholder="https://contoh.com/foto-warti.jpg"
-                      className="mt-2.5 w-full rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3 py-2 text-xs text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
-                    />
-                  )}
-                  {uploadError && (
-                    <p className="mt-1.5 text-xs font-medium text-[#B43C32]">{uploadError}</p>
-                  )}
-                </div>
+                <ImageDropEditor
+                  value={imageUrl}
+                  onChange={setImageUrl}
+                  folder="gallery"
+                  aspect="wide"
+                  onUploadPrepared={onUploadPreparedMedia}
+                  onUploadingChange={setUploading}
+                />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -1251,13 +1163,13 @@ function AdminGalleryTab({
 /* -------------------------------------------------------------------------- */
 function AdminMembersTab({
   members,
-  onUploadMedia,
+  onUploadPreparedMedia,
   onAdd,
   onUpdate,
   onDelete,
 }: {
   members: Member[];
-  onUploadMedia: AdminPageProps['onUploadMedia'];
+  onUploadPreparedMedia: AdminPageProps['onUploadPreparedMedia'];
   onAdd: AdminPageProps['onAddMember'];
   onUpdate: AdminPageProps['onUpdateMember'];
   onDelete: AdminPageProps['onDeleteMember'];
@@ -1272,10 +1184,7 @@ function AdminMembersTab({
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
   const [tone, setTone] = useState<EditorialTone>('stone');
-  const [photoMode, setPhotoMode] = useState<'upload' | 'url'>('upload');
   const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const openAdd = () => {
     setEditing(null);
@@ -1286,8 +1195,6 @@ function AdminMembersTab({
     setBio('');
     setAvatarUrl('');
     setTone(TONE_OPTIONS[members.length % TONE_OPTIONS.length].id);
-    setPhotoMode('upload');
-    setUploadError('');
     setModalOpen(true);
   };
 
@@ -1300,32 +1207,7 @@ function AdminMembersTab({
     setBio(m.bio);
     setAvatarUrl(m.avatarUrl);
     setTone(m.tone);
-    setPhotoMode(m.avatarUrl.startsWith('http') ? 'url' : 'upload');
-    setUploadError('');
     setModalOpen(true);
-  };
-
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setUploadError('File harus berupa gambar (JPG, PNG, WebP).');
-      return;
-    }
-    try {
-      setUploading(true);
-      setUploadError('');
-      const url = await onUploadMedia(file, 'avatars', {
-        maxWidth: 640,
-        aspect: 'portrait',
-      });
-      setAvatarUrl(url);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Gagal upload foto.');
-    } finally {
-      setUploading(false);
-    }
-    e.target.value = '';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -1438,14 +1320,12 @@ function AdminMembersTab({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalOpen(false)}
             className="fixed inset-0 z-50 flex items-center justify-center bg-[#181816]/45 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ opacity: 0, y: 14, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
-              onClick={(e) => e.stopPropagation()}
               className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E4E4DE] bg-[#F8F8F5] p-5 shadow-2xl sm:p-6"
             >
               <div className="mb-4 flex items-center justify-between">
@@ -1455,6 +1335,7 @@ function AdminMembersTab({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
+                  aria-label="Tutup modal warga"
                   className="flex h-8 w-8 items-center justify-center rounded-full border border-[#E4E4DE] bg-white text-[#52524D] hover:border-[#181816]"
                 >
                   <X className="h-4 w-4" />
@@ -1462,85 +1343,16 @@ function AdminMembersTab({
               </div>
 
               <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-                <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-[#E4E4DE] bg-white p-3.5 sm:flex-row">
-                  <MemberAvatar
-                    src={avatarUrl}
-                    name={name || 'Warga'}
-                    tone={tone}
-                    className="aspect-[4/4.4] w-20 shrink-0"
-                    roundedClassName="rounded-xl"
-                  />
-
-                  <div className="flex w-full flex-1 flex-col gap-2">
-                    <div className="flex w-fit items-center gap-1 rounded-full bg-[#F1F1EC] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setPhotoMode('upload')}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                          photoMode === 'upload'
-                            ? 'bg-[#181816] text-white'
-                            : 'text-[#666660] hover:text-[#181816]'
-                        }`}
-                      >
-                        <ImagePlus className="h-3.5 w-3.5" />
-                        Upload Foto
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPhotoMode('url')}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                          photoMode === 'url'
-                            ? 'bg-[#181816] text-white'
-                            : 'text-[#666660] hover:text-[#181816]'
-                        }`}
-                      >
-                        <LinkIcon className="h-3.5 w-3.5" />
-                        URL Gambar
-                      </button>
-                    </div>
-
-                    {photoMode === 'upload' ? (
-                      <div className="flex w-full items-center gap-2">
-                        <input
-                          ref={fileRef}
-                          type="file"
-                          accept="image/*"
-                          onChange={handleFile}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          disabled={uploading}
-                          onClick={() => fileRef.current?.click()}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#B6B6AE] bg-[#FAF9F6] py-2 text-xs font-semibold text-[#181816] transition hover:border-[#181816] disabled:opacity-60"
-                        >
-                          {uploading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                          {uploading ? 'Mengupload...' : 'Pilih Foto dari Device'}
-                        </button>
-                        {avatarUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setAvatarUrl('')}
-                            className="rounded-xl border border-[#E4E4DE] px-3 py-2 text-xs font-semibold text-[#7A7A73] hover:border-[#B43C32] hover:text-[#B43C32]"
-                          >
-                            Hapus
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <input
-                        type="url"
-                        value={avatarUrl.startsWith('data:') ? '' : avatarUrl}
-                        onChange={(e) => setAvatarUrl(e.target.value)}
-                        placeholder="https://contoh.com/foto.jpg"
-                        className="w-full rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3 py-2 text-xs text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
-                      />
-                    )}
-                    {uploadError && (
-                      <p className="text-xs font-medium text-[#B43C32]">{uploadError}</p>
-                    )}
-                  </div>
-                </div>
+                <ImageDropEditor
+                  value={avatarUrl}
+                  onChange={setAvatarUrl}
+                  folder="avatars"
+                  aspect="portrait"
+                  fallbackName={name || 'Warga'}
+                  fallbackTone={tone}
+                  onUploadPrepared={onUploadPreparedMedia}
+                  onUploadingChange={setUploading}
+                />
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
@@ -1792,14 +1604,12 @@ function AdminCategoriesTab({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModalOpen(false)}
             className="fixed inset-0 z-50 flex items-center justify-center bg-[#181816]/45 p-4 backdrop-blur-xs"
           >
             <motion.div
               initial={{ opacity: 0, y: 12, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.97 }}
-              onClick={(e) => e.stopPropagation()}
               className="w-full max-w-md rounded-3xl border border-[#E4E4DE] bg-[#F8F8F5] p-6 shadow-2xl"
             >
               <div className="mb-5 flex items-center justify-between">
@@ -1887,7 +1697,7 @@ function AdminProfileTab({
   adminEmail,
   adminPassword,
   storageBytes,
-  onUploadMedia,
+  onUploadPreparedMedia,
   onUpdateCircle,
   onUpdateCredentials,
   onImportJson,
@@ -1898,7 +1708,7 @@ function AdminProfileTab({
   adminEmail: string;
   adminPassword: string;
   storageBytes: number;
-  onUploadMedia: AdminPageProps['onUploadMedia'];
+  onUploadPreparedMedia: AdminPageProps['onUploadPreparedMedia'];
   onUpdateCircle: AdminPageProps['onUpdateCircle'];
   onUpdateCredentials: AdminPageProps['onUpdateCredentials'];
   onImportJson: AdminPageProps['onImportJson'];
@@ -1914,11 +1724,9 @@ function AdminProfileTab({
   const [coverImageUrl, setCoverImageUrl] = useState(circle.coverImageUrl);
   const [coverCaption, setCoverCaption] = useState(circle.coverCaption);
   const [uploadingCover, setUploadingCover] = useState(false);
-  const [coverError, setCoverError] = useState('');
 
   const [newEmail, setNewEmail] = useState(adminEmail);
   const [newPass, setNewPass] = useState(isSupabaseConfigured ? '' : adminPassword);
-  const coverRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -1932,29 +1740,6 @@ function AdminProfileTab({
     setCoverImageUrl(circle.coverImageUrl);
     setCoverCaption(circle.coverCaption);
   }, [circle]);
-
-  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setCoverError('Pilih file gambar (JPG, PNG, WebP).');
-      return;
-    }
-    try {
-      setUploadingCover(true);
-      setCoverError('');
-      const url = await onUploadMedia(file, 'cover', {
-        maxWidth: 1280,
-        aspect: 'wide',
-      });
-      setCoverImageUrl(url);
-    } catch (err) {
-      setCoverError(err instanceof Error ? err.message : 'Gagal upload foto utama.');
-    } finally {
-      setUploadingCover(false);
-    }
-    e.target.value = '';
-  };
 
   const handleSaveCircle = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2107,59 +1892,25 @@ function AdminProfileTab({
             <label className="mb-1.5 block text-xs font-semibold text-[#3C3C38]">
               Foto Kolase / Utama di Sebelah Teks Beranda
             </label>
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E4DE] bg-[#FAF9F6] p-4 sm:flex-row sm:items-center">
-              {coverImageUrl ? (
-                <img
-                  src={coverImageUrl}
-                  alt="Preview foto utama"
-                  className="aspect-[16/9] w-full rounded-xl object-cover sm:w-48"
-                />
-              ) : (
-                <div className="flex aspect-[16/9] w-full items-center justify-center rounded-xl border border-dashed border-[#D0D0C8] bg-white text-xs text-[#8A8A83] sm:w-48">
-                  Belum ada foto
-                </div>
-              )}
-              <div className="flex flex-1 flex-col gap-2.5">
-                <input
-                  ref={coverRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handleCoverUpload}
-                  className="hidden"
-                />
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={uploadingCover}
-                    onClick={() => coverRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#181816] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2E2E2B] disabled:opacity-60"
-                  >
-                    {uploadingCover ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ImagePlus className="h-3.5 w-3.5" />
-                    )}
-                    {uploadingCover ? 'Mengupload...' : 'Ganti Foto Utama'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCoverImageUrl('/hero-collage.jpg')}
-                    className="rounded-full border border-[#DFDFD8] bg-white px-4 py-2 text-xs font-semibold text-[#52524D] hover:border-[#181816]"
-                  >
-                    Pakai Kolase Default
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={coverCaption}
-                  onChange={(e) => setCoverCaption(e.target.value)}
-                  placeholder="Caption kecil di bawah foto utama..."
-                  className="w-full rounded-xl border border-[#DFDFD8] bg-white px-3 py-1.5 text-xs text-[#181816] focus:border-[#181816] focus:outline-none"
-                />
-                {coverError && (
-                  <p className="text-xs font-medium text-[#B43C32]">{coverError}</p>
-                )}
-              </div>
+            <div className="flex flex-col gap-2.5">
+              <ImageDropEditor
+                value={coverImageUrl}
+                onChange={setCoverImageUrl}
+                folder="cover"
+                aspect="wide"
+                defaultUrl="/hero-collage.jpg"
+                defaultLabel="Kolase Default"
+                allowClear={false}
+                onUploadPrepared={onUploadPreparedMedia}
+                onUploadingChange={setUploadingCover}
+              />
+              <input
+                type="text"
+                value={coverCaption}
+                onChange={(e) => setCoverCaption(e.target.value)}
+                placeholder="Caption kecil di bawah foto utama..."
+                className="w-full rounded-xl border border-[#DFDFD8] bg-[#FAF9F6] px-3.5 py-2 text-xs text-[#181816] focus:border-[#181816] focus:bg-white focus:outline-none"
+              />
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Instagram, Search, X } from 'lucide-react';
+import { ArrowUpRight, Crown, Instagram, Search, X } from 'lucide-react';
 import type { Category, CircleProfile, Member, RankedMember } from '../types';
 import { formatInstagramHandle, getInstagramUrl } from '../utils/social';
 import { MemberAvatar } from './MemberAvatar';
@@ -58,7 +58,7 @@ export function WargaView({
             Wajah-wajah di {circle.name}
           </h1>
           <p className="mt-2 max-w-xl text-sm text-[#62625D]">
-            Kenalan sama anak-anak tongkrongan {circle.school}. Klik username IG untuk langsung
+            Kenalan sama anak-anak tongkrongan WARTI. Klik username IG untuk langsung
             buka Instagram, atau klik kartu warga untuk lihat posisinya di klasemen resmi.
           </p>
         </div>
@@ -163,9 +163,12 @@ export function WargaView({
                   </span>
 
                   {titles.length > 0 && (
-                    <span className="absolute right-3 bottom-3 max-w-[82%] truncate rounded-full bg-[#181816]/90 px-3 py-1 text-[11px] font-medium text-[#EFE6CE] backdrop-blur-sm">
-                      #1 {titles[0]}
-                      {titles.length > 1 ? ` +${titles.length - 1}` : ''}
+                    <span className="absolute right-3 bottom-3 inline-flex max-w-[84%] items-center gap-1 truncate rounded-full bg-[#181816]/90 px-3 py-1 text-[11px] font-medium text-[#EFE6CE] backdrop-blur-sm">
+                      <Crown className="h-3 w-3 shrink-0 text-[#E3C068]" />
+                      <span className="truncate">
+                        #1 {titles[0]}
+                        {titles.length > 1 ? ` +${titles.length - 1}` : ''}
+                      </span>
                     </span>
                   )}
                 </div>
