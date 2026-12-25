@@ -705,7 +705,7 @@ function AdminRankingsTab({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        {categories.map((cat, idx) => {
+        {categories.map((cat) => {
           const active = cat.id === selectedCat.id;
           return (
             <button
@@ -718,13 +718,6 @@ function AdminRankingsTab({
                   : 'border-[#DFDFD8] bg-white text-[#52524D] hover:border-[#181816]'
               }`}
             >
-              <span
-                className={`font-mono-label mr-1.5 text-[10px] ${
-                  active ? 'text-[#E3C068]' : 'text-[#9A9A93]'
-                }`}
-              >
-                {String(idx + 1).padStart(2, '0')}
-              </span>
               {cat.name}
             </button>
           );

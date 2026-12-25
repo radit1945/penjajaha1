@@ -497,15 +497,15 @@ async function drawStoryCard(
   ctx.fillText(circle.name || 'penjajaha1', brandTextX, topY + 2);
 
   ctx.fillStyle = p.topSubColor;
-  ctx.font = `500 20px ${FONT_MONO}`;
+  ctx.font = `500 19px ${FONT_MONO}`;
   ctx.fillText(
-    `${circle.established || 'EST. 2022'} · ${circle.basecamp || 'WARTI'}`.toUpperCase(),
+    `${circle.established || 'EST. 2022'}`.toUpperCase(),
     brandTextX,
     topY + 42
   );
 
   // Right badge in top strip
-  const topBadgeLabel = 'TOP 3 KLASEMEN';
+  const topBadgeLabel = 'TOP 3';
   ctx.font = `600 19px ${FONT_MONO}`;
   const topBadgeW = ctx.measureText(topBadgeLabel).width + 38;
   drawPill(ctx, cardX + cardW - topBadgeW, topY + 12, topBadgeLabel, {
@@ -518,7 +518,7 @@ async function drawStoryCard(
   });
 
   // 3. Main Spotify-inspired Center Card (optically centered in 9:16 frame)
-  const cardY = 388;
+  const cardY = 408;
   const cardPad = 52;
   const innerW = cardW - cardPad * 2; // 800
 
@@ -784,8 +784,8 @@ async function drawStoryCard(
     cursorY += rowH + 22;
   }
 
-  // Card Footer Divider + Branding
-  const footerLineY = cardY + cardH - 96;
+  // Card Footer Divider + Clean Minimal Branding (no school name)
+  const footerLineY = cardY + cardH - 94;
   ctx.strokeStyle = p.divider;
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -795,7 +795,7 @@ async function drawStoryCard(
 
   const circleIg = formatInstagramHandle(circle.instagram) || '@penjajaha1';
   ctx.fillStyle = p.titleColor;
-  ctx.font = `700 23px ${FONT_MONO}`;
+  ctx.font = `700 22px ${FONT_MONO}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.fillText(circleIg, innerX, footerLineY + 46);
@@ -804,18 +804,10 @@ async function drawStoryCard(
   ctx.font = `500 20px ${FONT_MONO}`;
   ctx.textAlign = 'right';
   ctx.fillText(
-    `${circle.school || 'MAN 2 Kota Bekasi'} · ${circle.established || 'EST. 2022'}`,
+    `KLASEMEN RESMI · ${(circle.established || 'EST. 2022').toUpperCase()}`,
     innerX + innerW,
     footerLineY + 46
   );
-
-  // 4. Bottom subtle strip below card (leaves room for IG Link Sticker!)
-  const bottomY = Math.min(H - 184, cardY + cardH + 68);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillStyle = p.bottomHintColor;
-  ctx.font = `500 22px ${FONT_MONO}`;
-  ctx.fillText('KLASEMEN LENGKAP ADA DI WEB PENJAJAHA1', W / 2, bottomY);
 }
 
 /**
@@ -1138,7 +1130,7 @@ async function drawFloatingSticker(
   ctx.fillStyle = fgMuted;
   ctx.font = `500 20px ${FONT_MONO}`;
   ctx.fillText(
-    `${circle.school || 'MAN 2 Kota Bekasi'} · ${circle.established || 'EST. 2022'}`,
+    `KLASEMEN RESMI · ${(circle.established || 'EST. 2022').toUpperCase()}`,
     padX + innerW,
     footY + 2
   );

@@ -5,8 +5,6 @@ import {
   ChevronRight,
   Maximize2,
   MapPin,
-  Pause,
-  Play,
   X,
 } from 'lucide-react';
 import type { GallerySlide } from '../types';
@@ -17,13 +15,12 @@ interface GalleryCarouselProps {
 
 const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
 
-// Soft editorial fallback aura hues if an image blocks canvas pixel read
 const FALLBACK_AURA_COLORS = [
-  'rgba(196, 166, 114, 0.28)',
-  'rgba(92, 126, 108, 0.25)',
-  'rgba(130, 146, 168, 0.26)',
-  'rgba(176, 132, 108, 0.26)',
-  'rgba(164, 152, 118, 0.26)',
+  'rgba(196, 166, 114, 0.24)',
+  'rgba(92, 126, 108, 0.22)',
+  'rgba(130, 146, 168, 0.22)',
+  'rgba(176, 132, 108, 0.22)',
+  'rgba(164, 152, 118, 0.22)',
 ];
 
 const auraColorCache = new Map<string, string>();
@@ -65,11 +62,10 @@ function extractSoftAuraColor(src: string, fallbackIndex: number): Promise<strin
           count++;
         }
         if (count === 0) return finish(fallback);
-        // Keep the tint calm and muted (blend gently toward warm studio neutral)
         const avgR = Math.round((r / count) * 0.72 + 195 * 0.28);
         const avgG = Math.round((g / count) * 0.72 + 185 * 0.28);
         const avgB = Math.round((b / count) * 0.72 + 168 * 0.28);
-        finish(`rgba(${avgR}, ${avgG}, ${avgB}, 0.30)`);
+        finish(`rgba(${avgR}, ${avgG}, ${avgB}, 0.26)`);
       } catch {
         finish(fallback);
       }
@@ -82,7 +78,6 @@ function extractSoftAuraColor(src: string, fallbackIndex: number): Promise<strin
 export function GalleryCarousel({ slides }: GalleryCarouselProps) {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [isAutoPlay, setIsAutoPlay] = useState(true);
   const [isHovering, setIsHovering] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [auraColor, setAuraColor] = useState<string>(FALLBACK_AURA_COLORS[0]);
@@ -107,7 +102,6 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
   const next = useCallback(() => goTo(safeIndex + 1), [goTo, safeIndex]);
   const prev = useCallback(() => goTo(safeIndex - 1), [goTo, safeIndex]);
 
-  // Adapt soft ambient backdrop aura to active slide tone
   useEffect(() => {
     if (!current) return;
     let active = true;
@@ -119,7 +113,6 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
     };
   }, [current, safeIndex]);
 
-  // Keep active thumbnail visible inside horizontal strip without scrolling the whole page
   useEffect(() => {
     const container = thumbStripRef.current;
     const activeBtn = thumbRefs.current[safeIndex];
@@ -134,13 +127,13 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
   }, [safeIndex, count]);
 
   useEffect(() => {
-    if (!isAutoPlay || isHovering || lightboxOpen || count <= 1) return;
+    if (isHovering || lightboxOpen || count <= 1) return;
     const timer = window.setInterval(() => {
       setDirection(1);
       setIndex((i) => (i + 1) % count);
-    }, 5500);
+    }, 6000);
     return () => window.clearInterval(timer);
-  }, [isAutoPlay, isHovering, lightboxOpen, count]);
+  }, [isHovering, lightboxOpen, count]);
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -164,8 +157,8 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
     >
-      {/* Header */}
-      <div className="mb-6 flex flex-col justify-between gap-3 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end">
+      {/* Header — Clean title & smoothly animated slide counter only */}
+      <div className="mb-5 flex items-end justify-between gap-3 border-b border-[#E4E4DE] pb-4 sm:mb-6">
         <div>
           <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#6E6E68] uppercase">
             01 / Foto Kebersamaan
@@ -175,64 +168,28 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
           </h2>
         </div>
 
-        {/* Slide Controls + Animated Number Indicator */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div className="font-mono-label mr-1 inline-flex items-center gap-1 text-xs font-medium text-[#6B6B65] tabular-nums">
-            <span className="relative inline-flex h-5 w-6 items-center justify-end overflow-hidden text-[#181816]">
-              <AnimatePresence initial={false} mode="popLayout" custom={direction}>
-                <motion.span
-                  key={safeIndex}
-                  custom={direction}
-                  initial={{ y: direction > 0 ? 12 : -12, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: direction > 0 ? -12 : 12, opacity: 0 }}
-                  transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
-                  className="font-semibold"
-                >
-                  {String(safeIndex + 1).padStart(2, '0')}
-                </motion.span>
-              </AnimatePresence>
-            </span>
-            <span className="text-[#9E9E96]">/</span>
-            <span>{String(count).padStart(2, '0')}</span>
-          </div>
-
-          {count > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setIsAutoPlay((v) => !v)}
-                title={isAutoPlay ? 'Jeda auto-slide' : 'Jalankan auto-slide'}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DFDFD8] bg-white text-[#52524D] transition hover:border-[#181816] hover:text-[#181816]"
+        <div className="font-mono-label inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#6B6B65] tabular-nums">
+          <span className="relative inline-flex h-5 w-6 items-center justify-end overflow-hidden text-[#181816]">
+            <AnimatePresence initial={false} mode="popLayout" custom={direction}>
+              <motion.span
+                key={safeIndex}
+                custom={direction}
+                initial={{ y: direction > 0 ? 12 : -12, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                exit={{ y: direction > 0 ? -12 : 12, opacity: 0 }}
+                transition={{ duration: 0.28, ease: EASE_EDITORIAL }}
+                className="font-semibold"
               >
-                {isAutoPlay ? (
-                  <Pause className="h-3.5 w-3.5" />
-                ) : (
-                  <Play className="h-3.5 w-3.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={prev}
-                aria-label="Slide sebelumnya"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#DFDFD8] bg-white text-[#181816] transition hover:border-[#181816] active:scale-95"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={next}
-                aria-label="Slide berikutnya"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#181816] text-[#F4F4F0] transition hover:bg-[#2E2E2B] active:scale-95"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </>
-          )}
+                {String(safeIndex + 1).padStart(2, '0')}
+              </motion.span>
+            </AnimatePresence>
+          </span>
+          <span className="text-[#9E9E96]">/</span>
+          <span>{String(count).padStart(2, '0')}</span>
         </div>
       </div>
 
-      {/* Main Interactive Slide Frame with Soft Adaptive Ambient Aura */}
+      {/* Frameless Photo Stage — blends directly with page background over subtle adaptive aura */}
       <div className="relative">
         <div
           aria-hidden="true"
@@ -240,145 +197,160 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
           style={{ backgroundColor: auraColor }}
         />
 
-        <div className="overflow-hidden rounded-3xl border border-[#E4E4DE] bg-white/95 p-2.5 shadow-[0_18px_40px_-28px_rgba(24,24,22,0.22)] sm:p-4">
-          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#181816]/90 sm:aspect-[16/9]">
-            <AnimatePresence initial={false} mode="sync">
-              <motion.div
-                key={current.id}
-                initial={{ opacity: 0, scale: 1.035 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.99 }}
-                transition={{ duration: 0.48, ease: EASE_EDITORIAL }}
-                drag={count > 1 ? 'x' : false}
-                dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.14}
-                onDragEnd={(_, info) => {
-                  if (info.offset.x < -45 || info.velocity.x < -300) next();
-                  else if (info.offset.x > 45 || info.velocity.x > 300) prev();
-                }}
-                className={`absolute inset-0 h-full w-full touch-pan-y ${
-                  count > 1 ? 'cursor-grab active:cursor-grabbing' : ''
-                }`}
-              >
-                <img
-                  src={current.imageUrl}
-                  alt={current.title || `Foto kebersamaan ${safeIndex + 1}`}
-                  draggable={false}
-                  className="h-full w-full object-cover select-none"
-                />
-              </motion.div>
-            </AnimatePresence>
-
-            {/* Top-left optional location badge + top-right fullscreen trigger */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-2.5 sm:p-4">
-              <AnimatePresence mode="wait">
-                {current.location.trim() ? (
-                  <motion.span
-                    key={`loc-${current.id}`}
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
-                    className="font-mono-label inline-flex max-w-[74%] items-center gap-1.5 truncate rounded-full bg-[#181816]/80 px-2.5 py-1 text-[10px] font-medium tracking-wider text-[#F4F4F0] uppercase backdrop-blur-sm sm:px-3"
-                  >
-                    <MapPin className="h-3 w-3 shrink-0 text-[#E3C068]" />
-                    <span className="truncate">{current.location}</span>
-                  </motion.span>
-                ) : (
-                  <span key="loc-empty" />
-                )}
-              </AnimatePresence>
-
-              <button
-                type="button"
-                onClick={() => setLightboxOpen(true)}
-                title="Perbesar foto"
-                className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#181816]/75 text-[#F4F4F0] backdrop-blur-sm transition hover:bg-[#181816] sm:h-9 sm:w-9"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Optional Title & Caption Row with subtle crossfade */}
-          {(hasText || count > 1) && (
-            <div
-              className={`flex flex-col justify-between gap-3 px-1.5 sm:flex-row sm:items-end ${
-                hasText ? 'mt-4 pb-1' : 'mt-3 pb-0.5'
+        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#181816]/90 shadow-[0_20px_48px_-28px_rgba(24,24,22,0.34)] sm:aspect-[16/9] sm:rounded-3xl">
+          <AnimatePresence initial={false} mode="sync">
+            <motion.div
+              key={current.id}
+              initial={{ opacity: 0, scale: 1.035 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.99 }}
+              transition={{ duration: 0.48, ease: EASE_EDITORIAL }}
+              drag={count > 1 ? 'x' : false}
+              dragConstraints={{ left: 0, right: 0 }}
+              dragElastic={0.14}
+              onDragEnd={(_, info) => {
+                if (info.offset.x < -45 || info.velocity.x < -300) next();
+                else if (info.offset.x > 45 || info.velocity.x > 300) prev();
+              }}
+              className={`absolute inset-0 h-full w-full touch-pan-y ${
+                count > 1 ? 'cursor-grab active:cursor-grabbing' : ''
               }`}
             >
-              <AnimatePresence mode="wait">
-                {hasText ? (
-                  <motion.div
-                    key={`meta-${current.id}`}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
-                    className="min-w-0 max-w-2xl"
-                  >
-                    {current.title.trim() && (
-                      <h3 className="font-display text-lg font-bold tracking-tight text-[#181816] sm:text-2xl">
-                        {current.title}
-                      </h3>
-                    )}
-                    {current.caption.trim() && (
-                      <p className="mt-1 text-xs leading-relaxed text-[#62625D] sm:text-sm">
-                        {current.caption}
-                      </p>
-                    )}
-                  </motion.div>
-                ) : (
-                  <motion.span
-                    key={`meta-idx-${current.id}`}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="font-mono-label text-[11px] text-[#84847E]"
-                  >
-                    Slide {String(safeIndex + 1).padStart(2, '0')} dari{' '}
-                    {String(count).padStart(2, '0')}
-                  </motion.span>
-                )}
-              </AnimatePresence>
+              <img
+                src={current.imageUrl}
+                alt={current.title || `Foto kebersamaan ${safeIndex + 1}`}
+                draggable={false}
+                className="h-full w-full object-cover select-none"
+              />
+            </motion.div>
+          </AnimatePresence>
 
-              {/* Progress Indicator (dots for <=12 slides, compact bar for >12 slides) */}
-              {count > 1 && (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {count <= 12 ? (
-                    slides.map((s, i) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => goTo(i)}
-                        aria-label={`Pilih slide ${i + 1}`}
-                        className={`h-2 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                          i === safeIndex
-                            ? 'w-7 bg-[#181816]'
-                            : 'w-2 bg-[#D6D6CE] hover:bg-[#9E9E96]'
-                        }`}
-                      />
-                    ))
-                  ) : (
-                    <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[#E4E4DE]">
-                      <div
-                        className="h-full rounded-full bg-[#181816] transition-all duration-300"
-                        style={{ width: `${((safeIndex + 1) / count) * 100}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+          {/* Small translucent gallery-style Left & Right arrows right on the photo edges */}
+          {count > 1 && (
+            <>
+              <button
+                type="button"
+                onClick={prev}
+                aria-label="Slide sebelumnya"
+                className="absolute top-1/2 left-2.5 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#181816]/35 text-white/95 backdrop-blur-sm transition hover:bg-[#181816]/65 active:scale-95 sm:left-4 sm:h-9 sm:w-9"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={next}
+                aria-label="Slide berikutnya"
+                className="absolute top-1/2 right-2.5 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-[#181816]/35 text-white/95 backdrop-blur-sm transition hover:bg-[#181816]/65 active:scale-95 sm:right-4 sm:h-9 sm:w-9"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
           )}
+
+          {/* Top-left optional location badge + top-right fullscreen trigger */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-2.5 sm:p-4">
+            <AnimatePresence mode="wait">
+              {current.location.trim() ? (
+                <motion.span
+                  key={`loc-${current.id}`}
+                  initial={{ opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.24, ease: EASE_EDITORIAL }}
+                  className="font-mono-label inline-flex max-w-[74%] items-center gap-1.5 truncate rounded-full bg-[#181816]/65 px-2.5 py-1 text-[10px] font-medium tracking-wider text-[#F4F4F0] uppercase backdrop-blur-sm sm:px-3"
+                >
+                  <MapPin className="h-3 w-3 shrink-0 text-[#E3C068]" />
+                  <span className="truncate">{current.location}</span>
+                </motion.span>
+              ) : (
+                <span key="loc-empty" />
+              )}
+            </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              title="Perbesar foto"
+              className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[#181816]/45 text-[#F4F4F0] backdrop-blur-sm transition hover:bg-[#181816]/75 sm:h-9 sm:w-9"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
+
+        {/* Seamless Title, Caption & Dots directly on page background */}
+        {(hasText || count > 1) && (
+          <div className="mt-3.5 flex flex-col justify-between gap-2.5 px-0.5 sm:mt-4 sm:flex-row sm:items-end">
+            <AnimatePresence mode="wait">
+              {hasText ? (
+                <motion.div
+                  key={`meta-${current.id}`}
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.25, ease: EASE_EDITORIAL }}
+                  className="min-w-0 max-w-2xl"
+                >
+                  {current.title.trim() && (
+                    <h3 className="font-display text-lg font-bold tracking-tight text-[#181816] sm:text-2xl">
+                      {current.title}
+                    </h3>
+                  )}
+                  {current.caption.trim() && (
+                    <p className="mt-1 text-xs leading-relaxed text-[#62625D] sm:text-sm">
+                      {current.caption}
+                    </p>
+                  )}
+                </motion.div>
+              ) : (
+                <motion.span
+                  key={`meta-idx-${current.id}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="font-mono-label text-[11px] text-[#84847E]"
+                >
+                  Slide {String(safeIndex + 1).padStart(2, '0')} dari{' '}
+                  {String(count).padStart(2, '0')}
+                </motion.span>
+              )}
+            </AnimatePresence>
+
+            {count > 1 && (
+              <div className="flex shrink-0 items-center gap-1.5">
+                {count <= 12 ? (
+                  slides.map((s, i) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => goTo(i)}
+                      aria-label={`Pilih slide ${i + 1}`}
+                      className={`h-1.5 rounded-full transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        i === safeIndex
+                          ? 'w-7 bg-[#181816]'
+                          : 'w-1.5 bg-[#CFCFC7] hover:bg-[#8E8E87]'
+                      }`}
+                    />
+                  ))
+                ) : (
+                  <div className="h-1.5 w-28 overflow-hidden rounded-full bg-[#E0E0D8]">
+                    <div
+                      className="h-full rounded-full bg-[#181816] transition-all duration-300"
+                      style={{ width: `${((safeIndex + 1) / count) * 100}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Responsive Horizontal Thumbnail Strip — clear active highlight + smooth touch swipe */}
+      {/* Responsive Horizontal Thumbnail Strip */}
       {count > 1 && (
         <div
           ref={thumbStripRef}
-          className="no-scrollbar mt-3.5 flex snap-x gap-2 overflow-x-auto pb-1.5 sm:gap-3"
+          className="no-scrollbar mt-4 flex snap-x gap-2 overflow-x-auto pb-1.5 sm:gap-3"
         >
           {slides.map((slide, i) => {
             const active = i === safeIndex;
@@ -394,11 +366,11 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
                 aria-current={active ? 'true' : undefined}
                 className={`group relative w-[30%] min-w-[96px] shrink-0 snap-start overflow-hidden rounded-xl border p-1 text-left transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[22%] sm:min-w-[145px] lg:w-[19%] ${
                   active
-                    ? 'border-[#181816] bg-white opacity-100 shadow-[0_8px_18px_-12px_rgba(24,24,22,0.45)] ring-1 ring-[#181816]'
-                    : 'border-[#E4E4DE] bg-white/65 opacity-65 hover:border-[#B6B6AE] hover:opacity-100'
+                    ? 'border-[#181816] bg-white/90 opacity-100 shadow-[0_8px_18px_-12px_rgba(24,24,22,0.42)] ring-1 ring-[#181816]'
+                    : 'border-transparent bg-transparent opacity-60 hover:opacity-100'
                 }`}
               >
-                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-[#EAEAE4]">
+                <div className="relative aspect-[16/10] w-full overflow-hidden rounded-lg bg-[#E4E4DC]">
                   <img
                     src={slide.imageUrl}
                     alt={thumbLabel}
@@ -417,7 +389,7 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
                 <div className="mt-1.5 flex items-center justify-between gap-1 px-1">
                   <span
                     className={`truncate text-[10px] sm:text-[11px] ${
-                      active ? 'font-bold text-[#181816]' : 'font-semibold text-[#52524D]'
+                      active ? 'font-bold text-[#181816]' : 'font-semibold text-[#5C5C56]'
                     }`}
                   >
                     {thumbLabel}
@@ -456,15 +428,35 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
               >
                 <X className="h-4 w-4" />
               </button>
-              <div className="overflow-hidden rounded-2xl bg-[#181816]">
+              <div className="relative overflow-hidden rounded-2xl bg-[#181816]">
                 <img
                   src={current.imageUrl}
                   alt={current.title || `Foto ${safeIndex + 1}`}
                   className="max-h-[75vh] w-full object-contain"
                 />
+                {count > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={prev}
+                      aria-label="Slide sebelumnya"
+                      className="absolute top-1/2 left-3 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/70"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={next}
+                      aria-label="Slide berikutnya"
+                      className="absolute top-1/2 right-3 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/70"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
               </div>
-              <div className="mt-3 flex items-center justify-between gap-4 text-[#F4F4F0]">
-                <div className="min-w-0">
+              {hasText && (
+                <div className="mt-3 text-[#F4F4F0]">
                   {current.title.trim() && (
                     <div className="truncate font-display text-base font-bold sm:text-lg">
                       {current.title}
@@ -476,25 +468,7 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
                     </p>
                   )}
                 </div>
-                {count > 1 && (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={prev}
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={next}
-                      className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 text-white hover:bg-white/10"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           </motion.div>
         )}
