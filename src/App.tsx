@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { Instagram } from 'lucide-react';
+import { ArrowUpRight, Instagram } from 'lucide-react';
 import type { PublicView } from './types';
 import { useLeaderboardStore } from './hooks/useLeaderboardStore';
 import { formatInstagramHandle, getInstagramUrl } from './utils/social';
@@ -33,7 +33,7 @@ function routeToPath(route: AppRoute, categoryId?: string): string {
   return '/';
 }
 
-const INTRO_SESSION_KEY = 'penjajaha1_intro_seen_v1';
+const INTRO_SESSION_KEY = 'penjajaha1_intro_seen_v2';
 
 export default function App() {
   const store = useLeaderboardStore();
@@ -55,9 +55,9 @@ export default function App() {
     try {
       window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
     } catch {
-      // ignore storage quota errors
+      // ignore storage errors
     }
-    const timer = window.setTimeout(() => setShowIntro(false), 850);
+    const timer = window.setTimeout(() => setShowIntro(false), 780);
     return () => window.clearTimeout(timer);
   }, [showIntro]);
 
@@ -173,8 +173,8 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="surface-paper flex min-h-screen flex-col text-[#181816]">
-        {/* Brief once-per-session editorial fade intro (~0.68s) */}
+      <div className="surface-print flex min-h-screen flex-col text-[#193326]">
+        {/* Brief once-per-session editorial print intro (~0.78s) */}
         <AnimatePresence>
           {showIntro && (
             <motion.div
@@ -182,153 +182,156 @@ export default function App() {
               initial={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-              className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F4F4F0]"
+              className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#193326]"
               aria-hidden="true"
             >
               <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                initial={{ opacity: 0, y: 10, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.98 }}
-                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
                 className="flex flex-col items-center gap-2.5"
               >
                 {store.circle.logoUrl && (
                   <img
                     src={store.circle.logoUrl}
                     alt=""
-                    className="h-14 w-14 object-contain sm:h-16 sm:w-16"
+                    className="h-16 w-16 object-contain sm:h-20 sm:w-20"
                   />
                 )}
-                <span className="font-display text-lg font-extrabold tracking-tight text-[#181816]">
+                <span className="font-display text-xl font-extrabold tracking-[-0.03em] text-[#FAF4E6]">
                   {store.circle.name || 'penjajaha1'}
                 </span>
-                <span className="font-mono-label text-[10px] tracking-[0.22em] text-[#7A7A73] uppercase">
+                <span className="font-mono-label text-[10px] font-semibold tracking-[0.24em] text-[#C6923A] uppercase">
                   {store.circle.established || 'EST. 2022'}
                 </span>
-                {/* Subtle GPU-accelerated progress bar */}
-                <div className="mt-1.5 h-[2px] w-28 overflow-hidden rounded-full bg-[#DFDFD6]">
+                <div className="mt-1.5 h-[3px] w-32 overflow-hidden rounded-full bg-[#2C523E]">
                   <motion.div
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
-                    transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-full w-full origin-left bg-[#181816]"
+                    transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full w-full origin-left bg-[#C6923A]"
                   />
                 </div>
               </motion.div>
             </motion.div>
           )}
         </AnimatePresence>
-      <Header
-        circleName={store.circle.name}
-        logoUrl={store.circle.logoUrl}
-        activeView={activePublicView}
-        onChangeView={(view) =>
-          view === 'leaderboard'
-            ? handleGoToLeaderboard()
-            : navigate(view)
-        }
-        memberCount={store.members.length}
-      />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-8 sm:pt-10 md:pb-16">
-        <AnimatePresence mode="wait">
-          {activePublicView === 'home' && (
-            <motion.div
-              key="view-home"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <CircleHome
-                circle={store.circle}
-                gallery={store.gallery}
-                members={store.members}
-                categories={store.categories}
-                memberTitles={store.memberTitles}
-                getRankedMembers={store.getRankedMembers}
-                onGoToLeaderboard={handleGoToLeaderboard}
-                onGoToWarga={() => navigate('warga')}
-              />
-            </motion.div>
-          )}
+        <Header
+          circleName={store.circle.name}
+          logoUrl={store.circle.logoUrl}
+          activeView={activePublicView}
+          onChangeView={(view) =>
+            view === 'leaderboard' ? handleGoToLeaderboard() : navigate(view)
+          }
+          memberCount={store.members.length}
+        />
 
-          {activePublicView === 'warga' && (
-            <motion.div
-              key="view-warga"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <WargaView
-                circle={store.circle}
-                members={store.members}
-                categories={store.categories}
-                memberTitles={store.memberTitles}
-                getRankedMembers={store.getRankedMembers}
-                onGoToLeaderboard={handleGoToLeaderboard}
-              />
-            </motion.div>
-          )}
-
-          {activePublicView === 'leaderboard' && (
-            <motion.div
-              key="view-leaderboard"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <LeaderboardView
-                circle={store.circle}
-                categories={store.categories}
-                activeCategoryId={store.activeCategoryId}
-                activeCategory={store.activeCategory}
-                rankedMembers={store.rankedMembers}
-                archives={store.archives}
-                onSelectCategory={handleSelectCategory}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </main>
-
-      <footer className="border-t border-[#E4E4DE] bg-[#F4F4F0] pb-20 md:pb-0">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-[#7A7A73] sm:flex-row sm:px-8">
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:justify-start">
-            {store.circle.logoUrl && (
-              <img
-                src={store.circle.logoUrl}
-                alt={store.circle.name}
-                className="h-7 w-7 object-contain"
-              />
-            )}
-            <span className="font-display font-bold text-[#181816]">{store.circle.name}</span>
-            <span>
-              — {store.circle.school} · {store.circle.established}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            {circleIgUrl && (
-              <a
-                href={circleIgUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-mono-label inline-flex items-center gap-1 text-[11px] font-medium text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816]"
+        <main className="w-full flex-1">
+          <AnimatePresence mode="wait">
+            {activePublicView === 'home' && (
+              <motion.div
+                key="view-home"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.22 }}
               >
-                <Instagram className="h-3.5 w-3.5" />
-                {circleIgHandle}
-              </a>
+                <CircleHome
+                  circle={store.circle}
+                  gallery={store.gallery}
+                  members={store.members}
+                  categories={store.categories}
+                  memberTitles={store.memberTitles}
+                  getRankedMembers={store.getRankedMembers}
+                  onGoToLeaderboard={handleGoToLeaderboard}
+                  onGoToWarga={() => navigate('warga')}
+                />
+              </motion.div>
             )}
-            <span className="font-mono-label text-[11px]">
-              {store.members.length} Warga · {store.gallery.length} Slide
-            </span>
-          </div>
-        </div>
-      </footer>
 
-      <Toast toast={store.toast} />
+            {activePublicView === 'warga' && (
+              <motion.div
+                key="view-warga"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <WargaView
+                  circle={store.circle}
+                  members={store.members}
+                  categories={store.categories}
+                  memberTitles={store.memberTitles}
+                  getRankedMembers={store.getRankedMembers}
+                  onGoToLeaderboard={handleGoToLeaderboard}
+                />
+              </motion.div>
+            )}
+
+            {activePublicView === 'leaderboard' && (
+              <motion.div
+                key="view-leaderboard"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <LeaderboardView
+                  circle={store.circle}
+                  categories={store.categories}
+                  activeCategoryId={store.activeCategoryId}
+                  activeCategory={store.activeCategory}
+                  rankedMembers={store.rankedMembers}
+                  archives={store.archives}
+                  onSelectCategory={handleSelectCategory}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </main>
+
+        {/* Deep Forest Editorial Print Footer */}
+        <footer className="border-t-2 border-[#10241A] bg-[#193326] pb-24 text-[#FAF4E6] md:pb-0">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-xs sm:flex-row sm:px-8">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+              {store.circle.logoUrl && (
+                <img
+                  src={store.circle.logoUrl}
+                  alt={store.circle.name}
+                  className="h-8 w-8 object-contain"
+                />
+              )}
+              <span className="font-display text-sm font-extrabold tracking-tight text-[#FAF4E6]">
+                {store.circle.name}
+              </span>
+              <span className="text-[#C7D6CD]">
+                — {store.circle.school} · {store.circle.established}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              {circleIgUrl && (
+                <a
+                  href={circleIgUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono-label inline-flex items-center gap-1.5 border-b-2 border-dotted border-[#C6923A] pb-0.5 text-[11px] font-semibold text-[#FAF4E6] transition hover:border-solid hover:text-[#C6923A]"
+                >
+                  <Instagram className="h-3.5 w-3.5 text-[#C6923A]" />
+                  <span>{circleIgHandle}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+              )}
+              <span className="font-mono-label text-[11px] text-[#9CB8A8]">
+                {store.members.length} Warga · {store.gallery.length} Momen
+              </span>
+            </div>
+          </div>
+        </footer>
+
+        <Toast toast={store.toast} />
       </div>
     </MotionConfig>
   );

@@ -53,7 +53,7 @@ export function StoryShareModal({
   circle,
 }: StoryShareModalProps) {
   const [mode, setMode] = useState<ShareGraphicMode>('story');
-  const [storyTheme, setStoryTheme] = useState<StoryTheme>('paper');
+  const [storyTheme, setStoryTheme] = useState<StoryTheme>('warti');
   const [stickerStyle, setStickerStyle] = useState<StickerStyle>('light-float');
   const [stickerBackdrop, setStickerBackdrop] = useState<StickerPreviewBackdrop>('photo');
 
@@ -244,13 +244,13 @@ export function StoryShareModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-[#DFDFD8] bg-[#F4F4F0] text-[#181816] shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl border-2 border-[#193326] bg-[#FAF4E6] text-[#193326] shadow-[6px_6px_0_#C6923A] sm:rounded-2xl"
       >
         {/* Minimal Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#E4E4DE] bg-white px-5 py-3.5 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b-2 border-[#193326] bg-[#FFFDF7] px-5 py-3.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Instagram className="h-4 w-4 shrink-0 text-[#181816]" />
-            <h2 className="truncate font-display text-base font-extrabold tracking-tight text-[#181816] sm:text-lg">
+            <Instagram className="h-4 w-4 shrink-0 text-[#D6453A]" />
+            <h2 className="truncate font-display text-base font-extrabold tracking-tight text-[#193326] sm:text-lg">
               Share Top 3 · {category.name}
             </h2>
           </div>
@@ -258,7 +258,7 @@ export function StoryShareModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E4E4DE] bg-[#F4F4F0] text-[#52524D] transition hover:border-[#181816] hover:text-[#181816]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[#193326] bg-[#FAF4E6] text-[#193326] transition hover:bg-[#193326] hover:text-[#FAF4E6]"
           >
             <X className="h-4 w-4" />
           </button>

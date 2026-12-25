@@ -540,7 +540,7 @@ export function createSeedData(): AppData {
       tagline:
         'Berawal dari satu SMA di MAN 2 Kota Bekasi, tumbuh lewat obrolan panjang di Warti setiap pulang sekolah.',
       description:
-        'Tempat di mana seragam masih melekat, tawa paling jujur pecah, dan cerita random yang nggak pernah masuk buku tahunan lahir begitu saja. Ini adalah rumah arsip kebersamaan sekaligus papan klasemen resmi circle penjajaha1.',
+        'Tempat di mana seragam masih melekat, tawa paling jujur pecah, dan cerita random yang nggak pernah masuk buku tahunan lahir begitu saja. Ini adalah rumah arsip kebersamaan sekaligus papan klasemen resmi penjajaha1.',
       school: 'MAN 2 Kota Bekasi',
       established: 'EST. 2022',
       basecamp: 'Warti · Tiap Pulang Sekolah',
