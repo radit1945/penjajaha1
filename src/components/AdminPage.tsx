@@ -12,6 +12,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  GripVertical,
   KeyRound,
   Loader2,
   LogOut,
@@ -97,6 +98,8 @@ interface AdminPageProps {
   onAddCategory: (payload: Omit<Category, 'id' | 'createdAt'>) => void;
   onUpdateCategory: (id: string, payload: Partial<Omit<Category, 'id' | 'createdAt'>>) => void;
   onDeleteCategory: (id: string) => void;
+  onMoveCategory: (index: number, direction: -1 | 1) => void;
+  onReorderCategories: (fromIndex: number, toIndex: number) => void;
   onUpdateCircle: (payload: Partial<CircleProfile>) => void;
   onUpdateCredentials: (email: string, password: string) => Promise<void>;
   onImportJson: (raw: string) => boolean;
@@ -142,6 +145,8 @@ export function AdminPage({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
+  onMoveCategory,
+  onReorderCategories,
   onUpdateCircle,
   onUpdateCredentials,
   onImportJson,
@@ -488,6 +493,8 @@ export function AdminPage({
             onAdd={onAddCategory}
             onUpdate={onUpdateCategory}
             onDelete={onDeleteCategory}
+            onMove={onMoveCategory}
+            onReorder={onReorderCategories}
           />
         )}
 
@@ -697,20 +704,27 @@ function AdminRankingsTab({
         </div>
       </div>
 
-      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-        {categories.map((cat) => {
+      <div className="flex flex-wrap items-center gap-2">
+        {categories.map((cat, idx) => {
           const active = cat.id === selectedCat.id;
           return (
             <button
               key={cat.id}
               type="button"
               onClick={() => handleSelectCategory(cat.id)}
-              className={`shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+              className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-semibold transition sm:px-4 sm:py-2 sm:text-sm ${
                 active
                   ? 'border-[#181816] bg-[#181816] text-[#F4F4F0]'
                   : 'border-[#DFDFD8] bg-white text-[#52524D] hover:border-[#181816]'
               }`}
             >
+              <span
+                className={`font-mono-label mr-1.5 text-[10px] ${
+                  active ? 'text-[#E3C068]' : 'text-[#9A9A93]'
+                }`}
+              >
+                {String(idx + 1).padStart(2, '0')}
+              </span>
               {cat.name}
             </button>
           );
@@ -1478,17 +1492,23 @@ function AdminCategoriesTab({
   onAdd,
   onUpdate,
   onDelete,
+  onMove,
+  onReorder,
 }: {
   categories: Category[];
   onAdd: AdminPageProps['onAddCategory'];
   onUpdate: AdminPageProps['onUpdateCategory'];
   onDelete: AdminPageProps['onDeleteCategory'];
+  onMove: AdminPageProps['onMoveCategory'];
+  onReorder: AdminPageProps['onReorderCategories'];
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [updateNote, setUpdateNote] = useState('');
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
 
   const openAdd = () => {
     setEditing(null);
@@ -1534,7 +1554,7 @@ function AdminCategoriesTab({
             Kelola Kategori Klasemen
           </h2>
           <p className="mt-1 text-sm text-[#666660]">
-            Tambah, ubah nama, atau hapus kategori klasemen.
+            Tambah, ubah nama, hapus, atau geser urutan kategori yang tampil pertama, kedua, ketiga, dst. di Beranda &amp; Klasemen.
           </p>
         </div>
 
@@ -1549,53 +1569,122 @@ function AdminCategoriesTab({
       </div>
 
       <div className="flex flex-col gap-3">
-        {categories.map((cat, idx) => (
-          <div
-            key={cat.id}
-            className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E4E4DE] bg-white p-4 sm:flex-row sm:items-center sm:px-5"
-          >
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono-label text-xs text-[#8A8A83]">
-                  {String(idx + 1).padStart(2, '0')}
-                </span>
-                <h3 className="font-display text-lg font-bold text-[#181816]">{cat.name}</h3>
-                {cat.updateNote && (
-                  <span className="font-mono-label rounded-full border border-[#E6E6DF] bg-[#F7F7F4] px-2.5 py-0.5 text-[10px] text-[#666660]">
-                    {cat.updateNote}
+        {categories.map((cat, idx) => {
+          const isBeingDragged = dragIdx === idx;
+          const isDropTarget = dragOverIdx === idx && dragIdx !== null && dragIdx !== idx;
+          return (
+            <div
+              key={cat.id}
+              draggable={categories.length > 1}
+              onDragStart={(e) => {
+                setDragIdx(idx);
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(idx));
+              }}
+              onDragOver={(e) => {
+                if (dragIdx === null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dragOverIdx !== idx) setDragOverIdx(idx);
+              }}
+              onDragLeave={() => {
+                if (dragOverIdx === idx) setDragOverIdx(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragIdx !== null && dragIdx !== idx) {
+                  onReorder(dragIdx, idx);
+                }
+                setDragIdx(null);
+                setDragOverIdx(null);
+              }}
+              onDragEnd={() => {
+                setDragIdx(null);
+                setDragOverIdx(null);
+              }}
+              className={`flex flex-col justify-between gap-3 rounded-2xl border bg-white p-4 transition sm:flex-row sm:items-center sm:gap-4 sm:px-5 ${
+                isDropTarget
+                  ? 'border-[#181816] bg-[#FAF9F5] ring-1 ring-[#181816]'
+                  : isBeingDragged
+                  ? 'border-[#CFCFC7] opacity-55'
+                  : 'border-[#E4E4DE]'
+              }`}
+            >
+              <div className="flex items-start gap-3 sm:items-center">
+                {/* Reorder controls: drag handle + up/down arrows + sequence number */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span
+                    title="Tarik untuk mengubah urutan"
+                    className="hidden cursor-grab items-center text-[#A8A8A0] hover:text-[#181816] active:cursor-grabbing sm:flex"
+                  >
+                    <GripVertical className="h-4 w-4" />
                   </span>
-                )}
-              </div>
-              <p className="mt-1 text-xs text-[#6E6E68]">
-                {cat.description || 'Belum ada deskripsi kategori.'}
-              </p>
-            </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onMove(idx, -1)}
+                      disabled={idx === 0}
+                      title="Geser ke urutan lebih atas"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4DE] text-[#52524D] transition hover:border-[#181816] hover:text-[#181816] disabled:opacity-30"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onMove(idx, 1)}
+                      disabled={idx === categories.length - 1}
+                      title="Geser ke urutan lebih bawah"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E4E4DE] text-[#52524D] transition hover:border-[#181816] hover:text-[#181816] disabled:opacity-30"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <span className="font-mono-label w-7 text-center text-xs font-semibold text-[#7A7A73]">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                </div>
 
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openEdit(cat)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDFD8] bg-[#FAF9F6] px-3.5 py-1.5 text-xs font-semibold text-[#181816] transition hover:border-[#181816]"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </button>
-              <button
-                type="button"
-                disabled={categories.length <= 1}
-                onClick={() => {
-                  if (window.confirm(`Hapus kategori "${cat.name}" beserta datanya?`)) {
-                    onDelete(cat.id);
-                  }
-                }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4DE] px-3 py-1.5 text-xs font-semibold text-[#7A7A73] transition hover:border-[#B43C32] hover:bg-[#FDF2F1] hover:text-[#B43C32] disabled:opacity-35"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Hapus
-              </button>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-display text-lg font-bold text-[#181816]">{cat.name}</h3>
+                    {cat.updateNote && (
+                      <span className="font-mono-label rounded-full border border-[#E6E6DF] bg-[#F7F7F4] px-2.5 py-0.5 text-[10px] text-[#666660]">
+                        {cat.updateNote}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-[#6E6E68]">
+                    {cat.description || 'Belum ada deskripsi kategori.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2 self-end sm:self-center">
+                <button
+                  type="button"
+                  onClick={() => openEdit(cat)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDFD8] bg-[#FAF9F6] px-3.5 py-1.5 text-xs font-semibold text-[#181816] transition hover:border-[#181816]"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  disabled={categories.length <= 1}
+                  onClick={() => {
+                    if (window.confirm(`Hapus kategori "${cat.name}" beserta datanya?`)) {
+                      onDelete(cat.id);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E4DE] px-3 py-1.5 text-xs font-semibold text-[#7A7A73] transition hover:border-[#B43C32] hover:bg-[#FDF2F1] hover:text-[#B43C32] disabled:opacity-35"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <AnimatePresence>

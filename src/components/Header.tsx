@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { PublicView } from '../types';
 
@@ -22,11 +23,28 @@ export function Header({
   onChangeView,
   memberCount,
 }: HeaderProps) {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 14);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   return (
     <>
-      {/* Minimal editorial top bar */}
-      <header className="sticky top-0 z-40 border-b border-[#E4E4DE] bg-[#F4F4F0]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-8">
+      {/* Minimal editorial sticky bar with subtle floating glass transition on scroll */}
+      <header className="sticky top-0 z-40 px-0 transition-all duration-300 sm:px-4 sm:pt-2.5">
+        <div
+          className={`mx-auto flex h-15 max-w-6xl items-center justify-between gap-2 px-4 transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:h-16 sm:rounded-full sm:px-6 ${
+            scrolled
+              ? 'border-b border-[#DEDED6] bg-[#F4F4F0]/82 shadow-[0_10px_30px_-20px_rgba(24,24,22,0.28)] backdrop-blur-lg sm:border'
+              : 'border-b border-[#E4E4DE]/90 bg-[#F4F4F0]/78 backdrop-blur-md sm:border sm:border-transparent sm:bg-transparent sm:backdrop-blur-none'
+          }`}
+        >
           {/* Left: Heritage Crest Logo + Compact Circle Name only */}
           <button
             type="button"
@@ -37,7 +55,7 @@ export function Header({
               <img
                 src={logoUrl}
                 alt={`Logo ${circleName}`}
-                className="h-9 w-9 shrink-0 object-contain transition-transform duration-300 group-hover:scale-105 sm:h-10 sm:w-10"
+                className="h-9 w-9 shrink-0 object-contain transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105 sm:h-10 sm:w-10"
               />
             )}
             <span className="font-display text-sm font-bold tracking-tight text-[#181816] sm:text-[15px]">
@@ -54,7 +72,7 @@ export function Header({
                   key={item.id}
                   type="button"
                   onClick={() => onChangeView(item.id)}
-                  className={`relative rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                  className={`relative rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-200 ${
                     isActive
                       ? 'text-[#F4F4F0]'
                       : 'text-[#5C5C58] hover:text-[#181816]'

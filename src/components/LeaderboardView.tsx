@@ -98,17 +98,25 @@ export function LeaderboardView({
         )}
       </div>
 
-      {/* Editorial Category Filter Strip */}
+      {/* Editorial Category Filter — Wrapped so ALL categories stay immediately visible on mobile & desktop */}
       <div className="mb-6">
-        <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
-          {categories.map((cat) => {
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="font-mono-label text-[10px] font-medium tracking-widest text-[#7E7E78] uppercase">
+            Pilih Kategori ({categories.length})
+          </span>
+          <span className="font-mono-label text-[10px] text-[#94948D] sm:hidden">
+            Ketuk untuk ganti
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {categories.map((cat, idx) => {
             const isActive = cat.id === activeCategoryId;
             return (
               <button
                 key={cat.id}
                 type="button"
                 onClick={() => onSelectCategory(cat.id)}
-                className={`relative shrink-0 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors sm:px-4 sm:text-sm ${
+                className={`relative rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors sm:px-4 sm:py-2 sm:text-sm ${
                   isActive
                     ? 'border-[#181816] text-[#F4F4F0]'
                     : 'border-[#DFDFD8] bg-white text-[#52524D] hover:border-[#B6B6AE] hover:text-[#181816]'
@@ -121,7 +129,16 @@ export function LeaderboardView({
                     className="absolute inset-0 rounded-full bg-[#181816]"
                   />
                 )}
-                <span className="relative z-10 whitespace-nowrap">{cat.name}</span>
+                <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    className={`font-mono-label text-[10px] ${
+                      isActive ? 'text-[#E3C068]' : 'text-[#9A9A93]'
+                    }`}
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span>{cat.name}</span>
+                </span>
               </button>
             );
           })}

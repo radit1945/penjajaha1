@@ -19,6 +19,7 @@ import {
   deleteMemberCloud,
   fetchCloudData,
   insertArchiveCloud,
+  reorderCategoriesCloud,
   reorderGallerySlidesCloud,
   replaceAllCloudData,
   updateCloudAdminPassword,
@@ -533,6 +534,56 @@ export function useLeaderboardStore() {
     [runCloudWrite]
   );
 
+  const moveCategory = useCallback(
+    (index: number, direction: -1 | 1) => {
+      const currentCats = dataRef.current.categories;
+      const target = index + direction;
+      if (target < 0 || target >= currentCats.length) return;
+      const next = [...currentCats];
+      const temp = next[index];
+      next[index] = next[target];
+      next[target] = temp;
+      setData((prev) => ({
+        ...prev,
+        categories: next,
+        lastUpdated: new Date().toISOString(),
+      }));
+      void runCloudWrite(
+        () => reorderCategoriesCloud(next),
+        'Urutan kategori diperbarui'
+      );
+    },
+    [runCloudWrite]
+  );
+
+  const reorderCategories = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const currentCats = dataRef.current.categories;
+      if (
+        fromIndex === toIndex ||
+        fromIndex < 0 ||
+        toIndex < 0 ||
+        fromIndex >= currentCats.length ||
+        toIndex >= currentCats.length
+      ) {
+        return;
+      }
+      const next = [...currentCats];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      setData((prev) => ({
+        ...prev,
+        categories: next,
+        lastUpdated: new Date().toISOString(),
+      }));
+      void runCloudWrite(
+        () => reorderCategoriesCloud(next),
+        'Urutan kategori diperbarui'
+      );
+    },
+    [runCloudWrite]
+  );
+
   const addMember = useCallback(
     (payload: {
       name: string;
@@ -719,6 +770,8 @@ export function useLeaderboardStore() {
     addCategory,
     updateCategory,
     deleteCategory,
+    moveCategory,
+    reorderCategories,
     addMember,
     updateMember,
     deleteMember,

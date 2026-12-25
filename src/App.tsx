@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Instagram } from 'lucide-react';
 import type { PublicView } from './types';
 import { useLeaderboardStore } from './hooks/useLeaderboardStore';
@@ -33,9 +33,33 @@ function routeToPath(route: AppRoute, categoryId?: string): string {
   return '/';
 }
 
+const INTRO_SESSION_KEY = 'penjajaha1_intro_seen_v1';
+
 export default function App() {
   const store = useLeaderboardStore();
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation().route);
+  const [showIntro, setShowIntro] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const initialRoute = parseRouteFromLocation().route;
+    if (initialRoute === 'admin') return false;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+    try {
+      return !window.sessionStorage.getItem(INTRO_SESSION_KEY);
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    if (!showIntro) return;
+    try {
+      window.sessionStorage.setItem(INTRO_SESSION_KEY, '1');
+    } catch {
+      // ignore storage quota errors
+    }
+    const timer = window.setTimeout(() => setShowIntro(false), 680);
+    return () => window.clearTimeout(timer);
+  }, [showIntro]);
 
   useEffect(() => {
     const { catParam } = parseRouteFromLocation();
@@ -101,7 +125,7 @@ export default function App() {
 
   if (route === 'admin') {
     return (
-      <>
+      <MotionConfig reducedMotion="user">
         <AdminPage
           appData={store.data}
           circle={store.circle}
@@ -131,13 +155,15 @@ export default function App() {
           onAddCategory={store.addCategory}
           onUpdateCategory={store.updateCategory}
           onDeleteCategory={store.deleteCategory}
+          onMoveCategory={store.moveCategory}
+          onReorderCategories={store.reorderCategories}
           onUpdateCircle={store.updateCircleProfile}
           onUpdateCredentials={store.updateAdminCredentials}
           onImportJson={store.importAppData}
           onResetAll={store.resetAllData}
         />
         <Toast toast={store.toast} />
-      </>
+      </MotionConfig>
     );
   }
 
@@ -146,7 +172,43 @@ export default function App() {
   const circleIgHandle = formatInstagramHandle(store.circle.instagram);
 
   return (
-    <div className="surface-paper flex min-h-screen flex-col text-[#181816]">
+    <MotionConfig reducedMotion="user">
+      <div className="surface-paper flex min-h-screen flex-col text-[#181816]">
+        {/* Brief once-per-session editorial fade intro (~0.68s) */}
+        <AnimatePresence>
+          {showIntro && (
+            <motion.div
+              key="session-intro"
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+              className="pointer-events-none fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#F4F4F0]"
+              aria-hidden="true"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                className="flex flex-col items-center gap-2.5"
+              >
+                {store.circle.logoUrl && (
+                  <img
+                    src={store.circle.logoUrl}
+                    alt=""
+                    className="h-14 w-14 object-contain sm:h-16 sm:w-16"
+                  />
+                )}
+                <span className="font-display text-lg font-extrabold tracking-tight text-[#181816]">
+                  {store.circle.name || 'penjajaha1'}
+                </span>
+                <span className="font-mono-label text-[10px] tracking-[0.22em] text-[#7A7A73] uppercase">
+                  {store.circle.established || 'EST. 2022'}
+                </span>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       <Header
         circleName={store.circle.name}
         logoUrl={store.circle.logoUrl}
@@ -258,6 +320,7 @@ export default function App() {
       </footer>
 
       <Toast toast={store.toast} />
-    </div>
+      </div>
+    </MotionConfig>
   );
 }

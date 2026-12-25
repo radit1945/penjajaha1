@@ -128,7 +128,7 @@ export function WargaView({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
-          {filteredMembers.map((m) => {
+          {filteredMembers.map((m, idx) => {
             const globalIdx = members.findIndex((item) => item.id === m.id);
             const titles = memberTitles[m.id] ?? [];
             const igUrl = getInstagramUrl(m.instagram);
@@ -146,16 +146,22 @@ export function WargaView({
                     setSelectedMember(m);
                   }
                 }}
-                whileHover={{ y: -4 }}
-                transition={{ duration: 0.2 }}
-                className="group flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-[#E4E4DE] bg-white p-3.5 text-left transition-shadow hover:border-[#CFCFC6] hover:shadow-[0_14px_34px_-16px_rgba(24,24,22,0.16)] focus:outline-none"
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{
+                  duration: 0.38,
+                  delay: (idx % 3) * 0.05,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="warga-card group flex cursor-pointer flex-col overflow-hidden rounded-3xl border border-[#E4E4DE] bg-white p-3.5 text-left focus:outline-none"
               >
-                <div className="relative overflow-hidden rounded-2xl bg-[#ECECE6]">
+                <div className="warga-avatar-zoom relative overflow-hidden rounded-2xl bg-[#ECECE6]">
                   <MemberAvatar
                     src={m.avatarUrl}
                     name={m.name}
                     tone={m.tone}
-                    className="aspect-[4/4.4] w-full group-hover:[&_img]:scale-[1.03]"
+                    className="aspect-[4/4.4] w-full"
                     roundedClassName="rounded-2xl"
                   />
                   <span className="font-mono-label absolute top-3 left-3 rounded-full bg-[#F4F4F0]/90 px-2.5 py-1 text-[10px] font-semibold text-[#181816] backdrop-blur-sm">
@@ -205,7 +211,7 @@ export function WargaView({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="font-mono-label inline-flex items-center gap-1.5 rounded-full border border-[#E4E4DE] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-medium text-[#181816] transition hover:border-[#181816] hover:bg-[#181816] hover:text-[#F4F4F0]"
+                        className="warga-ig-handle font-mono-label inline-flex items-center gap-1.5 rounded-full border border-[#E4E4DE] bg-[#FAF9F6] px-3 py-1.5 text-[11px] font-medium text-[#181816] transition hover:border-[#181816] hover:bg-[#181816] hover:text-[#F4F4F0]"
                       >
                         <Instagram className="h-3.5 w-3.5 shrink-0" />
                         <span>{igHandle}</span>

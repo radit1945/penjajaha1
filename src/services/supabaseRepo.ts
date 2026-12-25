@@ -401,6 +401,20 @@ export async function deleteCategoryCloud(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function reorderCategoriesCloud(categories: Category[]): Promise<void> {
+  if (!supabase || categories.length === 0) return;
+  const rows = categories.map((c, idx) => ({
+    id: c.id,
+    name: c.name,
+    description: c.description,
+    update_note: c.updateNote,
+    sort_order: idx,
+    created_at: c.createdAt,
+  }));
+  const { error } = await supabase.from('categories').upsert(rows);
+  if (error) throw new Error(error.message);
+}
+
 export async function upsertCategoryScoresCloud(
   categoryId: string,
   scoresMap: Record<string, number>,

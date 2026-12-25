@@ -1,3 +1,5 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import { ArrowUpRight, Crown, Instagram } from 'lucide-react';
 import type { Category, CircleProfile, GallerySlide, Member, RankedMember } from '../types';
 import { formatInstagramHandle, getInstagramUrl } from '../utils/social';
@@ -15,6 +17,8 @@ interface CircleHomeProps {
   onGoToWarga: () => void;
 }
 
+const EASE_EDITORIAL = [0.22, 1, 0.36, 1] as const;
+
 export function CircleHome({
   circle,
   gallery,
@@ -28,11 +32,71 @@ export function CircleHome({
   const circleIgUrl = getInstagramUrl(circle.instagram);
   const circleIgHandle = formatInstagramHandle(circle.instagram);
 
+  // Subtle scroll parallax for Hero Photo Card
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: heroSectionRef,
+    offset: ['start start', 'end start'],
+  });
+  const heroImageParallaxY = useTransform(scrollYProgress, [0, 1], [0, 26]);
+
+  // Subtle desktop-only 3D tilt for Hero Photo Card (disabled on touch / reduced-motion)
+  const [canHoverTilt, setCanHoverTilt] = useState(false);
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0 });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setCanHoverTilt(fineHover.matches && !reducedMotion.matches);
+    sync();
+    fineHover.addEventListener('change', sync);
+    reducedMotion.addEventListener('change', sync);
+    return () => {
+      fineHover.removeEventListener('change', sync);
+      reducedMotion.removeEventListener('change', sync);
+    };
+  }, []);
+
+  const handleHeroTiltMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!canHoverTilt) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      const px = (e.clientX - rect.left) / rect.width - 0.5;
+      const py = (e.clientY - rect.top) / rect.height - 0.5;
+      setTilt({
+        rx: Number((-py * 5).toFixed(2)),
+        ry: Number((px * 6).toFixed(2)),
+      });
+    },
+    [canHoverTilt]
+  );
+
+  const handleHeroTiltLeave = useCallback(() => {
+    setTilt({ rx: 0, ry: 0 });
+  }, []);
+
+  // Zero-rerender cursor spotlight for Section 03 cards (desktop fine-pointer only)
+  const handleSpotlightMove = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (!canHoverTilt) return;
+      const rect = e.currentTarget.getBoundingClientRect();
+      e.currentTarget.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+      e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`);
+    },
+    [canHoverTilt]
+  );
+
   return (
     <div className="flex flex-col gap-14 pb-10 sm:gap-20 lg:gap-24">
       {/* HERO — Cerita MAN 2 Kota Bekasi (EST. 2022) & Warti + Kolase Foto */}
-      <section className="pt-1 sm:pt-5">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4DE] pb-3.5 sm:mb-6">
+      <section ref={heroSectionRef} className="pt-1 sm:pt-5">
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.36, ease: EASE_EDITORIAL }}
+          className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#E4E4DE] pb-3.5 sm:mb-6"
+        >
           <span className="font-mono-label text-[10px] font-medium tracking-widest text-[#6E6E68] uppercase sm:text-[11px]">
             {circle.school} · {circle.established} — {circle.basecamp}
           </span>
@@ -41,35 +105,55 @@ export function CircleHome({
               href={circleIgUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono-label inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816]"
+              className="group font-mono-label inline-flex items-center gap-1.5 text-[11px] font-medium tracking-wider text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816]"
             >
               <Instagram className="h-3.5 w-3.5" />
               {circleIgHandle}
-              <ArrowUpRight className="h-3 w-3" />
+              <ArrowUpRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </a>
           )}
-        </div>
+        </motion.div>
 
         <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-10">
-          {/* Left: Story & Intro */}
+          {/* Left: Story & Intro with Fast, Natural Staggered Entrance */}
           <div className="lg:col-span-6">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#DFDFD8] bg-white px-3 py-1">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.38, delay: 0.04, ease: EASE_EDITORIAL }}
+              className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#DFDFD8] bg-white px-3 py-1"
+            >
               <span className="h-1.5 w-1.5 rounded-full bg-[#214434]" />
               <span className="font-mono-label text-[10px] font-semibold tracking-wider text-[#214434] uppercase sm:text-[11px]">
                 Circle {circle.name} · {circle.established}
               </span>
-            </div>
+            </motion.div>
 
-            <h1 className="font-display text-[28px] font-extrabold leading-[1.14] tracking-[-0.03em] text-[#181816] sm:text-4xl lg:text-[42px]">
+            <motion.h1
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.42, delay: 0.09, ease: EASE_EDITORIAL }}
+              className="font-display text-[28px] font-extrabold leading-[1.14] tracking-[-0.03em] text-[#181816] sm:text-4xl lg:text-[42px]"
+            >
               {circle.tagline}
-            </h1>
+            </motion.h1>
 
-            <p className="mt-4 max-w-xl text-sm leading-relaxed text-[#5F5F5A] sm:text-[15px]">
+            <motion.p
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.14, ease: EASE_EDITORIAL }}
+              className="mt-4 max-w-xl text-sm leading-relaxed text-[#5F5F5A] sm:text-[15px]"
+            >
               {circle.description}
-            </p>
+            </motion.p>
 
             {/* Quick Facts Strip */}
-            <div className="mt-6 grid grid-cols-2 gap-4 border-y border-[#E4E4DE] py-3.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-x-6">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.19, ease: EASE_EDITORIAL }}
+              className="mt-6 grid grid-cols-2 gap-4 border-y border-[#E4E4DE] py-3.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-x-6"
+            >
               <div>
                 <span className="font-mono-label block text-[10px] tracking-widest text-[#82827B] uppercase">
                   Asal Sekolah
@@ -90,47 +174,76 @@ export function CircleHome({
                 </span>
                 <span className="font-semibold text-[#181816]">{circle.basecamp}</span>
               </div>
-            </div>
+            </motion.div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3">
+            {/* CTA Buttons with Calm Micro-Interactions */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.24, ease: EASE_EDITORIAL }}
+              className="mt-6 flex flex-wrap items-center gap-2.5 sm:gap-3"
+            >
               <button
                 type="button"
                 onClick={() => onGoToLeaderboard()}
-                className="inline-flex items-center gap-2 rounded-full bg-[#181816] px-5 py-2.5 text-sm font-semibold text-[#F4F4F0] transition hover:bg-[#2E2E2B] active:scale-[0.98] sm:px-6 sm:py-3"
+                className="group inline-flex items-center gap-2 rounded-full bg-[#181816] px-5 py-2.5 text-sm font-semibold text-[#F4F4F0] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#2A2A26] hover:shadow-[0_10px_22px_-12px_rgba(24,24,22,0.55)] active:scale-[0.98] sm:px-6 sm:py-3"
               >
-                Lihat Klasemen Resmi
-                <ArrowUpRight className="h-4 w-4" />
+                <span>Lihat Klasemen Resmi</span>
+                <ArrowUpRight className="h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </button>
               <button
                 type="button"
                 onClick={onGoToWarga}
-                className="inline-flex items-center gap-2 rounded-full border border-[#D4D4CC] bg-white px-5 py-2.5 text-sm font-semibold text-[#181816] transition hover:border-[#181816] active:scale-[0.98] sm:py-3"
+                className="group inline-flex items-center gap-2 rounded-full border border-[#D4D4CC] bg-white px-5 py-2.5 text-sm font-semibold text-[#181816] transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-[#181816] hover:bg-[#FAF9F5] active:scale-[0.98] sm:py-3"
               >
-                Lihat Wajah Warga
+                <span>Lihat Wajah Warga</span>
               </button>
               {circleIgUrl && (
                 <a
                   href={circleIgUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DFDFD8] bg-[#FAF9F6] px-4 py-2.5 text-sm font-semibold text-[#181816] transition hover:border-[#181816] sm:py-3"
+                  className="group inline-flex items-center gap-1.5 rounded-full border border-[#DFDFD8] bg-[#FAF9F6] px-4 py-2.5 text-sm font-semibold text-[#181816] transition-all duration-200 hover:border-[#181816] hover:bg-white active:scale-[0.98] sm:py-3"
                 >
                   <Instagram className="h-4 w-4" />
                   {circleIgHandle}
                 </a>
               )}
-            </div>
+            </motion.div>
           </div>
 
-          {/* Right: Kolase Kebersamaan */}
-          <div className="lg:col-span-6">
-            <div className="overflow-hidden rounded-3xl border border-[#E4E4DE] bg-white p-2.5 shadow-[0_18px_40px_-28px_rgba(24,24,22,0.28)] sm:p-3">
+          {/* Right: Kolase Kebersamaan with Subtle Scroll Parallax + Desktop 3D Tilt */}
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.48, delay: 0.16, ease: EASE_EDITORIAL }}
+            className="lg:col-span-6"
+            style={{ perspective: canHoverTilt ? 1100 : undefined }}
+          >
+            <div
+              onMouseMove={handleHeroTiltMove}
+              onMouseLeave={handleHeroTiltLeave}
+              style={
+                canHoverTilt
+                  ? {
+                      transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                      transition:
+                        tilt.rx === 0 && tilt.ry === 0
+                          ? 'transform 0.5s cubic-bezier(0.22, 1, 0.36, 1)'
+                          : 'transform 0.14s ease-out',
+                      willChange: 'transform',
+                    }
+                  : undefined
+              }
+              className="overflow-hidden rounded-3xl border border-[#E4E4DE] bg-white p-2.5 shadow-[0_18px_40px_-28px_rgba(24,24,22,0.28)] sm:p-3"
+            >
               {circle.coverImageUrl ? (
                 <div className="aspect-[16/9] w-full overflow-hidden rounded-2xl bg-[#EAEAE4]">
-                  <img
+                  <motion.img
                     src={circle.coverImageUrl}
                     alt={`Kebersamaan ${circle.name} ${circle.school}`}
-                    className="h-full w-full object-cover"
+                    style={{ y: heroImageParallaxY }}
+                    className="h-full w-full scale-[1.06] object-cover will-change-transform"
                   />
                 </div>
               ) : (
@@ -148,14 +261,14 @@ export function CircleHome({
                 </span>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* SECTION 01: Foto Kebersamaan */}
       <GalleryCarousel slides={gallery} />
 
-      {/* SECTION 02: Cuplikan Wajah Warga */}
+      {/* SECTION 02: Cuplikan Wajah Warga — Staggered Scroll Reveal + Clean Hover */}
       <section>
         <div className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end">
           <div>
@@ -169,10 +282,10 @@ export function CircleHome({
           <button
             type="button"
             onClick={onGoToWarga}
-            className="inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816] sm:self-auto"
+            className="group inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816] sm:self-auto"
           >
             Lihat semua {members.length} Warga
-            <ArrowUpRight className="h-4 w-4" />
+            <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
         </div>
 
@@ -182,7 +295,7 @@ export function CircleHome({
             const igUrl = getInstagramUrl(m.instagram);
             const igHandle = formatInstagramHandle(m.instagram);
             return (
-              <div
+              <motion.div
                 key={m.id}
                 role="button"
                 tabIndex={0}
@@ -193,14 +306,22 @@ export function CircleHome({
                     onGoToWarga();
                   }
                 }}
-                className="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E4E4DE] bg-white p-2.5 text-left transition hover:border-[#181816] focus:outline-none sm:rounded-3xl sm:p-3"
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{
+                  duration: 0.4,
+                  delay: idx * 0.055,
+                  ease: EASE_EDITORIAL,
+                }}
+                className="warga-card group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-[#E4E4DE] bg-white p-2.5 text-left focus:outline-none sm:rounded-3xl sm:p-3"
               >
-                <div className="relative overflow-hidden rounded-xl bg-[#ECECE6] sm:rounded-2xl">
+                <div className="warga-avatar-zoom relative overflow-hidden rounded-xl bg-[#ECECE6] sm:rounded-2xl">
                   <MemberAvatar
                     src={m.avatarUrl}
                     name={m.name}
                     tone={m.tone}
-                    className="aspect-[4/4.6] w-full group-hover:[&_img]:scale-[1.03]"
+                    className="aspect-[4/4.6] w-full"
                     roundedClassName="rounded-xl sm:rounded-2xl"
                   />
                   <span className="font-mono-label absolute top-2 left-2 rounded-full bg-[#F4F4F0]/90 px-2 py-0.5 text-[9px] font-semibold text-[#181816]">
@@ -220,20 +341,20 @@ export function CircleHome({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="font-mono-label mt-1.5 inline-flex max-w-full items-center gap-1 truncate text-[10px] font-medium text-[#52524D] underline decoration-[#D4D4CC] underline-offset-2 transition hover:text-[#181816] hover:decoration-[#181816]"
+                      className="warga-ig-handle font-mono-label mt-1.5 inline-flex max-w-full items-center gap-1 truncate rounded-full border border-transparent px-1.5 py-0.5 -ml-1.5 text-[10px] font-medium text-[#52524D] transition-colors duration-200 hover:text-[#181816]"
                     >
                       <Instagram className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate">{igHandle}</span>
                     </a>
                   )}
                 </div>
-              </div>
+              </motion.div>
             );
           })}
         </div>
       </section>
 
-      {/* SECTION 03: Ringkasan Pemegang Takhta Tiap Kategori */}
+      {/* SECTION 03: Ringkasan Pemegang Takhta Tiap Kategori — Cursor Spotlight + Natural Lift */}
       <section>
         <div className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end">
           <div>
@@ -247,10 +368,10 @@ export function CircleHome({
           <button
             type="button"
             onClick={() => onGoToLeaderboard()}
-            className="inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816] sm:self-auto"
+            className="group inline-flex items-center gap-1.5 self-start text-sm font-semibold text-[#181816] underline decoration-[#C8C8C0] underline-offset-4 transition hover:decoration-[#181816] sm:self-auto"
           >
             Buka semua klasemen
-            <ArrowUpRight className="h-4 w-4" />
+            <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
         </div>
 
@@ -258,18 +379,27 @@ export function CircleHome({
           {categories.map((cat, idx) => {
             const top = getRankedMembers(cat.id)[0];
             return (
-              <button
+              <motion.button
                 key={cat.id}
                 type="button"
                 onClick={() => onGoToLeaderboard(cat.id)}
-                className="group flex flex-col justify-between rounded-3xl border border-[#E4E4DE] bg-white p-5 text-left transition hover:border-[#181816]"
+                onMouseMove={handleSpotlightMove}
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{
+                  duration: 0.36,
+                  delay: (idx % 3) * 0.05,
+                  ease: EASE_EDITORIAL,
+                }}
+                className="spotlight-card group flex flex-col justify-between rounded-3xl border border-[#E4E4DE] bg-white p-5 text-left active:scale-[0.99]"
               >
-                <div>
+                <div className="relative z-10 w-full">
                   <div className="flex items-center justify-between">
                     <span className="font-mono-label text-[10px] font-medium tracking-widest text-[#7E7E78] uppercase">
                       CAT {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <ArrowUpRight className="h-4 w-4 text-[#9A9A93] transition group-hover:text-[#181816]" />
+                    <ArrowUpRight className="h-4 w-4 text-[#9A9A93] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#181816]" />
                   </div>
                   <h3 className="mt-2 font-display text-lg font-bold text-[#181816]">
                     {cat.name}
@@ -277,7 +407,7 @@ export function CircleHome({
                 </div>
 
                 {top ? (
-                  <div className="mt-5 flex items-center gap-3 border-t border-[#EFEFEA] pt-4">
+                  <div className="relative z-10 mt-5 flex w-full items-center gap-3 border-t border-[#EFEFEA] pt-4">
                     <div className="relative shrink-0">
                       <span
                         aria-hidden="true"
@@ -303,9 +433,9 @@ export function CircleHome({
                     </div>
                   </div>
                 ) : (
-                  <p className="mt-5 text-xs text-[#888882]">Belum ada data</p>
+                  <p className="relative z-10 mt-5 text-xs text-[#888882]">Belum ada data</p>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
