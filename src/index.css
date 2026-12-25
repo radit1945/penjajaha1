@@ -150,6 +150,14 @@
   }
 }
 
+/* Disable continuous background drift on touch devices to preserve 60fps & battery on phones */
+@media (hover: none), (pointer: coarse) {
+  .surface-paper::before {
+    animation: none;
+    will-change: auto;
+  }
+}
+
 /* Respect reduced motion accessibility preference */
 @media (prefers-reduced-motion: reduce) {
   html {

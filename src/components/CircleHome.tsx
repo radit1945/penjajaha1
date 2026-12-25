@@ -270,7 +270,13 @@ export function CircleHome({
 
       {/* SECTION 02: Cuplikan Wajah Warga — Staggered Scroll Reveal + Clean Hover */}
       <section>
-        <div className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.4, ease: EASE_EDITORIAL }}
+          className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end"
+        >
           <div>
             <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#6E6E68] uppercase">
               02 / Warga Circle
@@ -287,7 +293,7 @@ export function CircleHome({
             Lihat semua {members.length} Warga
             <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
-        </div>
+        </motion.div>
 
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-5 lg:gap-4">
           {members.slice(0, 5).map((m, idx) => {
@@ -356,7 +362,13 @@ export function CircleHome({
 
       {/* SECTION 03: Ringkasan Pemegang Takhta Tiap Kategori — Cursor Spotlight + Natural Lift */}
       <section>
-        <div className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.25 }}
+          transition={{ duration: 0.4, ease: EASE_EDITORIAL }}
+          className="mb-6 flex flex-col justify-between gap-2 border-b border-[#E4E4DE] pb-4 sm:mb-7 sm:flex-row sm:items-end"
+        >
           <div>
             <span className="font-mono-label text-[11px] font-medium tracking-widest text-[#6E6E68] uppercase">
               03 / Klasemen Singkat
@@ -373,7 +385,7 @@ export function CircleHome({
             Buka semua klasemen
             <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
-        </div>
+        </motion.div>
 
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-4">
           {categories.map((cat, idx) => {

@@ -81,9 +81,47 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
   const [isHovering, setIsHovering] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [auraColor, setAuraColor] = useState<string>(FALLBACK_AURA_COLORS[0]);
+  const [canShowCursorBadge, setCanShowCursorBadge] = useState(false);
+  const [cursorBadgeVisible, setCursorBadgeVisible] = useState(false);
 
   const thumbStripRef = useRef<HTMLDivElement | null>(null);
   const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const cursorBadgeRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const fineHover = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setCanShowCursorBadge(fineHover.matches && !reduced.matches);
+    sync();
+    fineHover.addEventListener('change', sync);
+    reduced.addEventListener('change', sync);
+    return () => {
+      fineHover.removeEventListener('change', sync);
+      reduced.removeEventListener('change', sync);
+    };
+  }, []);
+
+  const handleStageMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!canShowCursorBadge || !cursorBadgeRef.current) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('button')) {
+        if (cursorBadgeVisible) setCursorBadgeVisible(false);
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      cursorBadgeRef.current.style.transform = `translate3d(${x + 14}px, ${y + 14}px, 0)`;
+      if (!cursorBadgeVisible) setCursorBadgeVisible(true);
+    },
+    [canShowCursorBadge, cursorBadgeVisible]
+  );
+
+  const handleStageMouseLeave = useCallback(() => {
+    setCursorBadgeVisible(false);
+  }, []);
 
   const count = slides.length;
   const safeIndex = count > 0 ? Math.min(index, count - 1) : 0;
@@ -153,7 +191,11 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
   const hasText = Boolean(current.title.trim() || current.caption.trim());
 
   return (
-    <section
+    <motion.section
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{ duration: 0.45, ease: EASE_EDITORIAL }}
       onMouseEnter={() => setIsHovering(true)}
       onMouseLeave={() => setIsHovering(false)}
     >
@@ -197,7 +239,23 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
           style={{ backgroundColor: auraColor }}
         />
 
-        <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#181816]/90 shadow-[0_20px_48px_-28px_rgba(24,24,22,0.34)] sm:aspect-[16/9] sm:rounded-3xl">
+        <div
+          onMouseMove={handleStageMouseMove}
+          onMouseLeave={handleStageMouseLeave}
+          className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#181816]/90 shadow-[0_20px_48px_-28px_rgba(24,24,22,0.34)] sm:aspect-[16/9] sm:rounded-3xl"
+        >
+          {/* Desktop-only subtle cursor pill ("Geser") — zero re-render transform, disabled on touch */}
+          {canShowCursorBadge && count > 1 && (
+            <div
+              ref={cursorBadgeRef}
+              aria-hidden="true"
+              className={`font-mono-label pointer-events-none absolute top-0 left-0 z-20 rounded-full border border-white/20 bg-[#181816]/75 px-2.5 py-1 text-[10px] font-medium tracking-wider text-[#F4F4F0] uppercase backdrop-blur-sm transition-opacity duration-200 will-change-transform ${
+                cursorBadgeVisible ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              Geser
+            </div>
+          )}
           <AnimatePresence initial={false} mode="sync">
             <motion.div
               key={current.id}
@@ -473,6 +531,6 @@ export function GalleryCarousel({ slides }: GalleryCarouselProps) {
           </motion.div>
         )}
       </AnimatePresence>
-    </section>
+    </motion.section>
   );
 }

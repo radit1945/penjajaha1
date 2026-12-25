@@ -57,7 +57,7 @@ export default function App() {
     } catch {
       // ignore storage quota errors
     }
-    const timer = window.setTimeout(() => setShowIntro(false), 680);
+    const timer = window.setTimeout(() => setShowIntro(false), 850);
     return () => window.clearTimeout(timer);
   }, [showIntro]);
 
@@ -205,6 +205,15 @@ export default function App() {
                 <span className="font-mono-label text-[10px] tracking-[0.22em] text-[#7A7A73] uppercase">
                   {store.circle.established || 'EST. 2022'}
                 </span>
+                {/* Subtle GPU-accelerated progress bar */}
+                <div className="mt-1.5 h-[2px] w-28 overflow-hidden rounded-full bg-[#DFDFD6]">
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.72, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full w-full origin-left bg-[#181816]"
+                  />
+                </div>
               </motion.div>
             </motion.div>
           )}
